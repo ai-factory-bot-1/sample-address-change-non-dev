@@ -17,6 +17,7 @@ import {
   approveAddressChange,
   isPending,
   proposeAddressChange,
+  refuseAddressChange,
 } from '../src/domain/address.ts';
 import { DomainError } from '../src/domain/errors.ts';
 import { requireRole, ROLE_LABELS } from '../src/domain/roles.ts';
@@ -35,6 +36,10 @@ const actorSchema = z.object({
 });
 
 const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
+const refuseBodySchema = z.object({
+  actor: actorSchema,
+  reason: z.string().trim().min(1).max(200),
+});
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -170,6 +175,25 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
           return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/refuse$/,
+      run: async ([changeId], raw) => {
+        const actor = readActor(raw);
+        const { reason } = parse(refuseBodySchema, raw);
+        const view = await store.mutate((db) => {
+          const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
+          const change = db.addressChanges[changeIndex];
+          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          db.addressChanges[changeIndex] = refuseAddressChange(change, reason, {
+            actor,
+            now: clock().toISOString(),
+          });
+          return clientView(db, change.clientId);
         });
         return { status: 200, body: view };
       },

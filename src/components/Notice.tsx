@@ -5,12 +5,14 @@ import { Icon, SuccessMark } from './Icon.tsx';
 export function Notice({
   tone,
   children,
+  id,
 }: {
+  id?: string;
   tone: 'error' | 'success' | 'info';
   children: ReactNode;
 }) {
   return (
-    <p className={`notice notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+    <p id={id} className={`notice notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       {tone === 'success' ? (
         <SuccessMark />
       ) : (

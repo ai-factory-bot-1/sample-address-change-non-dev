@@ -2,10 +2,12 @@ import type { AccountApplicationStatus, AddressChangeStatus } from '../domain/ty
 
 type Status = AddressChangeStatus | AccountApplicationStatus;
 
-// Orange (flag) means a person has to act. Green (ok) means done.
-const BADGES: Record<Status, { label: string; tone: 'flag' | 'ok' }> = {
+// Orange (flag) means a person has to act. Green (ok) means done. Red (stop) means refused.
+const BADGES: Record<Status, { label: string; tone: 'flag' | 'ok' | 'stop' }> = {
   PENDING_PRINCIPAL_APPROVAL: { label: 'Awaiting approval', tone: 'flag' },
+  PENDING_TAX_APPROVAL: { label: 'Waiting for Tax Operations', tone: 'flag' },
   EFFECTIVE: { label: 'Effective', tone: 'ok' },
+  REFUSED: { label: 'Refused', tone: 'stop' },
   SUBMITTED: { label: 'Awaiting approval', tone: 'flag' },
   APPROVED: { label: 'Account opened', tone: 'ok' },
 };
