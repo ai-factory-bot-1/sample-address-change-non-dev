@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
+import { requireRole, ROLE_LABELS } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,11 +38,12 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
 export function isPending(change: AddressChange): boolean {
-  return change.status !== 'EFFECTIVE';
+  return change.status === 'PENDING_PRINCIPAL_APPROVAL' || change.status === 'PENDING_TAX_APPROVAL';
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
@@ -149,14 +150,17 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approval required.`,
         },
       ],
     },
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/**
+ * An out-of-state change needs two approvals: the Supervising Principal, then Tax Operations
+ * (a different person). Only the second approval makes the new address effective.
+ */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -171,6 +175,25 @@ export function approveAddressChange(
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
+  const approved = {
+    at: now,
+    actor: actor.name,
+    role: actor.role,
+    action: 'Approved',
+    detail: `${ROLE_LABELS[actor.role]} approved the change.`,
+  };
+  if (change.status === 'PENDING_PRINCIPAL_APPROVAL') {
+    return {
+      client,
+      change: { ...change, status: 'PENDING_TAX_APPROVAL', history: [...change.history, approved] },
+    };
+  }
+  const first = change.history.find(
+    (e) => e.action === 'Approved' && e.role === 'SUPERVISING_PRINCIPAL',
+  );
+  if (first && first.actor === actor.name) {
+    throw new DomainError('CONFLICT', 'The same person cannot give both approvals.');
+  }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
@@ -178,13 +201,7 @@ export function approveAddressChange(
       status: 'EFFECTIVE',
       history: [
         ...change.history,
-        {
-          at: now,
-          actor: actor.name,
-          role: actor.role,
-          action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
-        },
+        approved,
         {
           at: now,
           actor: 'System',
@@ -194,5 +211,45 @@ export function approveAddressChange(
         },
       ],
     },
+  };
+}
+
+export const refusalSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a reason')
+  .max(200, 'Use 200 characters or fewer');
+
+/** Tax Operations refuses a change waiting for its approval. The client's address is untouched. */
+export function refuseAddressChange(
+  change: AddressChange,
+  reason: string,
+  options: { actor: Actor; now: string },
+): AddressChange {
+  const { actor, now } = options;
+  requireRole(actor, 'TAX_OPERATIONS', 'refuse an address change');
+  if (change.status !== 'PENDING_TAX_APPROVAL') {
+    throw new DomainError('CONFLICT', 'This address change is not waiting for Tax Operations.');
+  }
+  const parsed = refusalSchema.safeParse(reason);
+  if (!parsed.success) {
+    throw new DomainError('VALIDATION', 'Check the reason.', {
+      reason: parsed.error.issues[0]?.message ?? 'Enter a reason',
+    });
+  }
+  return {
+    ...change,
+    status: 'REFUSED',
+    refusalReason: parsed.data,
+    history: [
+      ...change.history,
+      {
+        at: now,
+        actor: actor.name,
+        role: actor.role,
+        action: 'Refused',
+        detail: parsed.data,
+      },
+    ],
   };
 }

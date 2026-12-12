@@ -38,7 +38,11 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    const taxOps = { name: 'Taylor Brooks', role: 'TAX_OPERATIONS' };
+    const final = await handle('POST', '/api/address-changes/AC-2/approve', { actor: taxOps });
+    expect(final.status).toBe(200);
+    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
@@ -63,6 +67,22 @@ describe('address-change API', () => {
     });
     const result = await handle('POST', '/api/address-changes/AC-2/approve', { actor: advisor });
     expect(result.status).toBe(403);
+  });
+
+  it('only lets Tax Operations refuse, with a valid reason', async () => {
+    const { handle } = createTestApi();
+    await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
+    const taxOps = { name: 'Taylor Brooks', role: 'TAX_OPERATIONS' };
+    const url = '/api/address-changes/AC-2/refuse';
+    expect((await handle('POST', url, { actor: principal, reason: 'No' })).status).toBe(403);
+    expect((await handle('POST', url, { actor: taxOps, reason: '' })).status).toBe(400);
+    const refused = await handle('POST', url, { actor: taxOps, reason: 'Wrong state' });
+    expect(refused.status).toBe(200);
+    expect((refused.body as ClientView).addressChanges[0]).toMatchObject({ status: 'REFUSED' });
   });
 
   it('makes a same-state change effective at once and leaves nothing pending', async () => {

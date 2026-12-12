@@ -4,7 +4,7 @@ import type { ClientView } from '../api/contract.ts';
 import { useResource } from '../api/useResource.ts';
 import { AddressFields, EMPTY_ADDRESS } from '../components/AddressFields.tsx';
 import { Avatar } from '../components/Avatar.tsx';
-import { useFocusFirstError } from '../components/Field.tsx';
+import { describedBy, Field, useFocusFirstError } from '../components/Field.tsx';
 import { History } from '../components/History.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -170,7 +170,7 @@ function AddressChangeForm({
         <h2 className="h2">Change mailing address</h2>
         <Locked>
           Address change <span className="code">{pending.id}</span> is waiting for approval. You can
-          request another change once it is approved.
+          request another change after approval or refusal.
         </Locked>
       </section>
     );
@@ -201,7 +201,7 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state needs Supervising Principal approval.'
+    ? 'A move to another state needs Supervising Principal and Tax Operations approval.'
     : changesState(current, address)
       ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
       : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
@@ -255,17 +255,37 @@ function approverLabel(change: AddressChange): string {
  */
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
-  const approval = change.history.filter((event) => event.action === 'Approved').at(-1);
+  const approvals = change.history.filter((event) => event.action === 'Approved');
   const last = change.history[change.history.length - 1];
   const steps: Step[] = [
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
+    const stage = (label: string, status: string, n: number) => {
+      const done = approvals[n];
+      const mine = change.status === status;
+      steps.push({
+        label,
+        caption: done
+          ? done.actor
+          : mine && canApprove
+            ? 'Needs you'
+            : change.status === 'REFUSED'
+              ? undefined
+              : 'Waiting for approval',
+        state: done ? 'done' : mine ? 'current' : 'upcoming',
+      });
+    };
+    stage('Supervising Principal approval', 'PENDING_PRINCIPAL_APPROVAL', 0);
+    stage('Tax Operations approval', 'PENDING_TAX_APPROVAL', 1);
+  }
+  if (change.status === 'REFUSED') {
     steps.push({
-      label: 'Principal approval',
-      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
-      state: waiting ? 'current' : 'done',
+      label: 'Refused',
+      caption: last ? formatDateTime(last.at) : undefined,
+      state: 'done',
     });
+    return steps;
   }
   steps.push({
     label: 'In effect',
@@ -289,6 +309,8 @@ function AddressChangeCard({
   const { actor } = useSession();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string>();
   const waiting = isPending(change);
   const canApprove = canApproveAddressChange(change, actor);
   const toast = useToast();
@@ -313,6 +335,25 @@ function AddressChangeCard({
     }
   };
 
+  const refuse = async () => {
+    setBusy(true);
+    setError(undefined);
+    setReasonError(undefined);
+    try {
+      const view = await api.refuseAddressChange(change.id, actor, reason);
+      toast(`Change ${change.id} refused`);
+      onChanged(view, 'Refused. The current address stays in effect.');
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.fields['reason']) {
+        setReasonError(cause.fields['reason']);
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Could not refuse the change.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <article
       className={waiting ? 'card needs-person' : 'card'}
@@ -332,6 +373,13 @@ function AddressChangeCard({
         </div>
         <StatusBadge status={change.status} />
       </header>
+
+      {change.status === 'REFUSED' && (
+        <div className="card-section">
+          <p className="approval-title">Refused</p>
+          <p className="body-sm">Reason: {change.refusalReason}</p>
+        </div>
+      )}
 
       <div className="card-section">
         <Steps steps={changeSteps(change, canApprove)} />
@@ -370,7 +418,11 @@ function AddressChangeCard({
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">The new address takes effect as soon as you approve.</p>
+                <p className="body-sm">
+                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'Tax Operations must approve next.'
+                    : 'The new address takes effect as soon as you approve.'}
+                </p>
               </div>
               <button
                 className="btn btn-primary"
@@ -387,6 +439,28 @@ function AddressChangeCard({
             <Locked>
               Waiting for a {approverLabel(change)}. Switch role in the top bar to approve.
             </Locked>
+          )}
+          {actor.role === 'TAX_OPERATIONS' && change.status === 'PENDING_TAX_APPROVAL' && (
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void refuse();
+              }}
+            >
+              <Field id={`refuse-${change.id}`} label="Reason for refusal" error={reasonError}>
+                <input
+                  id={`refuse-${change.id}`}
+                  className="input"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  {...describedBy(`refuse-${change.id}`, reasonError)}
+                />
+              </Field>
+              <button className="btn" type="submit" disabled={busy} aria-busy={busy}>
+                Refuse address change
+              </button>
+            </form>
           )}
         </div>
       )}
