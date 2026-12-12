@@ -19,11 +19,11 @@ sources:
   - src/session.tsx
 behaviors:
   - id: CAP-ROLES-B01
-    description: The system shows an Acting as picker with the three demo roles.
+    description: The system shows an Acting as picker with four demo roles.
     criteria:
       - given: The application is open
         when: The user opens the Acting as picker in the top bar
-        then: The choices are Advisor, Supervising Principal and Operations.
+        then: The choices are Advisor, Supervising Principal, Operations and Tax Operations.
     evidence:
       code:
         - path: src/components/Shell.tsx
@@ -109,9 +109,9 @@ behaviors:
   - id: CAP-ROLES-B05
     description: The top bar shows the fixed demo user's name and initials for the selected role.
     criteria:
-      - given: The user selects Advisor, Supervising Principal or Operations
+      - given: The user selects Advisor, Supervising Principal, Operations or Tax Operations
         when: The top bar displays the selected user
-        then: It shows Alex Morgan, Priya Shah or Sam Rivera respectively, with the corresponding initials.
+        then: It shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Brooks respectively, with the corresponding initials.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -167,14 +167,20 @@ behaviors:
           name: lets an advisor submit a new application
     provenance: inferred
   - id: CAP-ROLES-B10
-    description: Only a Supervising Principal can approve a pending address change.
+    description: Only the current stage's approver can approve a pending address change.
     criteria:
-      - given: An address change is waiting for approval
+      - given: An address change waits for Supervising Principal approval
         when: The user acts as Supervising Principal
         then: The page offers Approve address change.
-      - given: An address change is waiting for approval
-        when: The user acts as Advisor or Operations
-        then: The page says it is waiting for a Supervising Principal instead of offering approval.
+      - given: An address change waits for Tax Operations
+        when: The user acts as Tax Operations
+        then: The page offers approval and a refusal control with a reason field.
+      - given: An address change is waiting for either approver
+        when: The user acts as another role
+        then: The page names the required approver in a locked note instead of offering approval.
+      - given: A valid approval or refusal request targets a pending change
+        when: The actor does not have the current approver role
+        then: The API returns 403 without changing the record.
     evidence:
       code:
         - path: src/pages/ClientPage.tsx
@@ -186,6 +192,7 @@ behaviors:
             - approverRole
             - canApproveAddressChange
             - approveAddressChange
+            - refuseAddressChange
             - APPROVER_FOR_STATUS
         - path: server/api.ts
           symbols:
@@ -194,7 +201,7 @@ behaviors:
         - path: src/domain/address.test.ts
           name: names the Supervising Principal as the approver of a pending move
         - path: src/domain/address.test.ts
-          name: only lets a Supervising Principal approve
+          name: only lets a Supervising Principal approve first
         - path: server/api.test.ts
           name: rejects an approval from the wrong role with 403
         - path: src/App.test.tsx
@@ -231,9 +238,12 @@ behaviors:
   - id: CAP-ROLES-B12
     description: The list summaries identify work waiting for the selected approver.
     criteria:
-      - given: At least one address change is awaiting approval
-        when: The user views the Clients summary as Supervising Principal
-        then: The approval count is described as waiting for the user; other roles see it described as with the Supervising Principal.
+      - given: At least one address change waits for the selected user's role
+        when: The user views the Clients summary
+        then: The approval count is described as waiting for the user, even if other changes wait for another role.
+      - given: Address changes are waiting but none waits for the selected user's role
+        when: The user views the Clients summary
+        then: The note names the approver role or roles for the waiting stages.
       - given: At least one application is awaiting approval
         when: The user views the Account opening summary as Operations
         then: The review count is described as waiting for the user; other roles see it described as with Operations.
@@ -242,6 +252,7 @@ behaviors:
         - path: src/pages/ClientsPage.tsx
           symbols:
             - ClientsPage
+            - approverRoleFor
         - path: src/pages/ApplicationsPage.tsx
           symbols:
             - ApplicationsPage
@@ -272,6 +283,7 @@ behaviors:
           symbols:
             - proposeAddressChange
             - approveAddressChange
+            - refuseAddressChange
         - path: src/domain/accountOpening.ts
           symbols:
             - submitApplication
@@ -289,7 +301,7 @@ behaviors:
         - path: src/domain/address.test.ts
           name: only lets an Advisor propose a change
         - path: src/domain/address.test.ts
-          name: only lets a Supervising Principal approve
+          name: only lets a Supervising Principal approve first
         - path: src/domain/accountOpening.test.ts
           name: only lets Operations approve
     provenance: inferred
@@ -340,13 +352,13 @@ Users select a demo role in the top bar. The selection is remembered in the brow
 
 ## Purpose
 
-Advisors, Supervising Principals and Operations staff use the role selector to act as a demo user without logging in. It lets them use and review the actions available to each role.
+Advisors, Supervising Principals, Operations and Tax Operations staff use the role selector to act as a demo user without logging in. It lets them use and review the actions available to each role.
 
 ## Behaviors
 
-### CAP-ROLES-B01: The system shows an Acting as picker with the three demo roles.
+### CAP-ROLES-B01: The system shows an Acting as picker with four demo roles.
 
-- **Given** The application is open, **when** The user opens the Acting as picker in the top bar, **then** The choices are Advisor, Supervising Principal and Operations..
+- **Given** The application is open, **when** The user opens the Acting as picker in the top bar, **then** The choices are Advisor, Supervising Principal, Operations and Tax Operations..
 
 Code: `src/components/Shell.tsx` (`Shell`), `src/domain/roles.ts` (`ROLE_LABELS`), `src/session.tsx` (`useSession`)
 
@@ -380,7 +392,7 @@ Tests: `src/App.test.tsx`: "lets Operations approve a submitted application and 
 
 ### CAP-ROLES-B05: The top bar shows the fixed demo user's name and initials for the selected role.
 
-- **Given** The user selects Advisor, Supervising Principal or Operations, **when** The top bar displays the selected user, **then** It shows Alex Morgan, Priya Shah or Sam Rivera respectively, with the corresponding initials..
+- **Given** The user selects Advisor, Supervising Principal, Operations or Tax Operations, **when** The top bar displays the selected user, **then** It shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Brooks respectively, with the corresponding initials..
 
 Code: `src/domain/roles.ts` (`DEMO_USERS`), `src/session.tsx` (`ActorProvider`), `src/components/Shell.tsx` (`Shell`), `src/components/Avatar.tsx` (`Avatar`, `initials`)
 
@@ -395,14 +407,16 @@ Code: `src/pages/ClientPage.tsx` (`AddressChangeForm`), `src/pages/ApplicationsP
 
 Tests: `src/domain/address.test.ts`: "only lets an Advisor propose a change"; `server/api.test.ts`: "checks the role before validating the address (403, not 400)"; `src/App.test.tsx`: "lets an advisor submit a new application"
 
-### CAP-ROLES-B10: Only a Supervising Principal can approve a pending address change.
+### CAP-ROLES-B10: Only the current stage's approver can approve a pending address change.
 
-- **Given** An address change is waiting for approval, **when** The user acts as Supervising Principal, **then** The page offers Approve address change..
-- **Given** An address change is waiting for approval, **when** The user acts as Advisor or Operations, **then** The page says it is waiting for a Supervising Principal instead of offering approval..
+- **Given** An address change waits for Supervising Principal approval, **when** The user acts as Supervising Principal, **then** The page offers Approve address change..
+- **Given** An address change waits for Tax Operations, **when** The user acts as Tax Operations, **then** The page offers approval and a refusal control with a reason field..
+- **Given** An address change is waiting for either approver, **when** The user acts as another role, **then** The page names the required approver in a locked note instead of offering approval..
+- **Given** A valid approval or refusal request targets a pending change, **when** The actor does not have the current approver role, **then** The API returns 403 without changing the record..
 
-Code: `src/pages/ClientPage.tsx` (`AddressChangeCard`, `approverLabel`), `src/domain/address.ts` (`approverRole`, `canApproveAddressChange`, `approveAddressChange`, `APPROVER_FOR_STATUS`), `server/api.ts` (`createApi`)
+Code: `src/pages/ClientPage.tsx` (`AddressChangeCard`, `approverLabel`), `src/domain/address.ts` (`approverRole`, `canApproveAddressChange`, `approveAddressChange`, `refuseAddressChange`, `APPROVER_FOR_STATUS`), `server/api.ts` (`createApi`)
 
-Tests: `src/domain/address.test.ts`: "names the Supervising Principal as the approver of a pending move"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve"; `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `src/App.test.tsx`: "sends a move to another state for approval, then applies it once approved"
+Tests: `src/domain/address.test.ts`: "names the Supervising Principal as the approver of a pending move"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve first"; `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `src/App.test.tsx`: "sends a move to another state for approval, then applies it once approved"
 
 ### CAP-ROLES-B11: Only Operations can approve a submitted account application.
 
@@ -415,10 +429,11 @@ Tests: `src/domain/accountOpening.test.ts`: "only lets Operations approve"; `src
 
 ### CAP-ROLES-B12: The list summaries identify work waiting for the selected approver.
 
-- **Given** At least one address change is awaiting approval, **when** The user views the Clients summary as Supervising Principal, **then** The approval count is described as waiting for the user; other roles see it described as with the Supervising Principal..
+- **Given** At least one address change waits for the selected user's role, **when** The user views the Clients summary, **then** The approval count is described as waiting for the user, even if other changes wait for another role..
+- **Given** Address changes are waiting but none waits for the selected user's role, **when** The user views the Clients summary, **then** The note names the approver role or roles for the waiting stages..
 - **Given** At least one application is awaiting approval, **when** The user views the Account opening summary as Operations, **then** The review count is described as waiting for the user; other roles see it described as with Operations..
 
-Code: `src/pages/ClientsPage.tsx` (`ClientsPage`), `src/pages/ApplicationsPage.tsx` (`ApplicationsPage`), `src/session.tsx` (`useSession`)
+Code: `src/pages/ClientsPage.tsx` (`ClientsPage`, `approverRoleFor`), `src/pages/ApplicationsPage.tsx` (`ApplicationsPage`), `src/session.tsx` (`useSession`)
 
 Tests: none yet
 
@@ -427,9 +442,9 @@ Tests: none yet
 - **Given** A valid actor has the wrong role for an action and the action is otherwise eligible for a role check, **when** The actor sends the write request, **then** The API returns HTTP 403 with code FORBIDDEN and a message naming the required role..
 - **Given** A valid non-Advisor actor sends an address-change request with an invalid address, **when** The API checks the request, **then** It returns HTTP 403 for the role rather than an address-validation error..
 
-Code: `src/domain/roles.ts` (`requireRole`, `ROLE_LABELS`), `src/domain/errors.ts` (`DomainError`), `src/domain/address.ts` (`proposeAddressChange`, `approveAddressChange`), `src/domain/accountOpening.ts` (`submitApplication`, `approveApplication`), `server/api.ts` (`createApi`, `errorResponse`, `STATUS`)
+Code: `src/domain/roles.ts` (`requireRole`, `ROLE_LABELS`), `src/domain/errors.ts` (`DomainError`), `src/domain/address.ts` (`proposeAddressChange`, `approveAddressChange`, `refuseAddressChange`), `src/domain/accountOpening.ts` (`submitApplication`, `approveApplication`), `server/api.ts` (`createApi`, `errorResponse`, `STATUS`)
 
-Tests: `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `server/api.test.ts`: "checks the role before validating the address (403, not 400)"; `src/domain/address.test.ts`: "only lets an Advisor propose a change"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve"; `src/domain/accountOpening.test.ts`: "only lets Operations approve"
+Tests: `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `server/api.test.ts`: "checks the role before validating the address (403, not 400)"; `src/domain/address.test.ts`: "only lets an Advisor propose a change"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve first"; `src/domain/accountOpening.test.ts`: "only lets Operations approve"
 
 ### CAP-ROLES-B07: The API validates the actor supplied with a role-restricted write request.
 
@@ -450,10 +465,11 @@ Tests: none yet
 
 ## Business rules
 
-- The available roles are Advisor, Supervising Principal and Operations, each mapped to one fixed demo user.
+- The available roles are Advisor, Supervising Principal, Operations and Tax Operations, each mapped to one fixed demo user.
 - Advisor is the default when there is no saved role or the saved value is unrecognized, subject to the inherited-property issue noted below.
 - Only an Advisor can submit an account application or propose an address change.
-- A pending address change requires a Supervising Principal; a submitted application requires Operations.
+- An interstate address change requires Supervising Principal approval followed by Tax Operations approval; a submitted application requires Operations.
+- The address-change API allows the current stage's approver to refuse a pending change, while the card offers refusal at the Tax Operations stage.
 - Role eligibility does not override the record's state: an action may remain unavailable when the record is not awaiting that action.
 - Role-restricted writes require an actor with a trimmed, nonempty name of at most 80 characters and a known role.
 
@@ -468,21 +484,22 @@ Tests: none yet
 ### Act in an approval role
 
 1. Open a record awaiting approval.
-2. Select Supervising Principal for a pending address change or Operations for a submitted application.
-3. Use the approval control; the server checks the actor and required role.
+2. Select Supervising Principal or Tax Operations for the current address-change stage, or Operations for a submitted application.
+3. Use the available approval or refusal control; the server checks the actor and required role.
 
 ## API
 
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/api/clients/:id/address-changes` | Shared address-change endpoint; requires an actor with the Advisor role. |
-| POST | `/api/address-changes/:id/approve` | Shared address-change endpoint; approval of a pending change requires the Supervising Principal role. |
+| POST | `/api/address-changes/:id/approve` | Shared address-change endpoint; approval requires the role for the current pending stage. |
+| POST | `/api/address-changes/:id/refuse` | Shared address-change endpoint; refusal requires the role for the current pending stage and a reason. |
 | POST | `/api/applications` | Shared account-opening endpoint; requires an actor with the Advisor role. |
 | POST | `/api/applications/:id/approve` | Shared account-opening endpoint; requires an actor with the Operations role. |
 
 ## Security
 
-- There is no login. The browser user can select any of the three demo roles.
+- There is no login. The browser user can select any of the four demo roles.
 - The API checks the role supplied in each write request but does not authenticate the actor or verify that the supplied name belongs to the role.
 - A caller can construct an actor with any valid role and nonblank name; the role picker is not an authorization boundary.
 

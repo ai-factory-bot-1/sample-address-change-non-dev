@@ -137,10 +137,10 @@ behaviors:
   - id: CAP-SEARCH-B06
     description: The palette marks records waiting for a person with a dot.
     criteria:
-      - given: A client has a pending address change or an application is submitted
+      - given: A client has an address change waiting for Supervising Principal or Tax Operations approval, or an application is submitted
         when: The record appears in palette results
         then: Its row shows a dot, and the palette footer explains the dot as 'Waiting for someone'.
-      - given: A client has no pending address change or an application is approved
+      - given: A client has no pending address change, including after refusal, or an application is approved
         when: The record appears in palette results
         then: Its row has no waiting dot.
     evidence:
@@ -377,8 +377,8 @@ Tests: none yet
 
 ### CAP-SEARCH-B06: The palette marks records waiting for a person with a dot.
 
-- **Given** A client has a pending address change or an application is submitted, **when** The record appears in palette results, **then** Its row shows a dot, and the palette footer explains the dot as 'Waiting for someone'..
-- **Given** A client has no pending address change or an application is approved, **when** The record appears in palette results, **then** Its row has no waiting dot..
+- **Given** A client has an address change waiting for Supervising Principal or Tax Operations approval, or an application is submitted, **when** The record appears in palette results, **then** Its row shows a dot, and the palette footer explains the dot as 'Waiting for someone'..
+- **Given** A client has no pending address change, including after refusal, or an application is approved, **when** The record appears in palette results, **then** Its row has no waiting dot..
 
 Code: `src/components/SearchPalette.tsx` (`SearchPalette`, `loadRecords`, `Result`), `server/api.ts` (`createApi`), `src/domain/address.ts` (`isPending`)
 
