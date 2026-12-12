@@ -449,6 +449,8 @@ function AddressChangeCard({
                     id={`refuse-${change.id}`}
                     className="input"
                     maxLength={200}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? `refuse-${change.id}-error` : undefined}
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                   />
@@ -462,7 +464,11 @@ function AddressChangeCard({
                   </button>
                 </div>
               )}
-              {error && <Notice tone="error">{error}</Notice>}
+              {error && (
+                <Notice tone="error" id={`refuse-${change.id}-error`}>
+                  {error}
+                </Notice>
+              )}
             </div>
           ) : (
             <Locked>

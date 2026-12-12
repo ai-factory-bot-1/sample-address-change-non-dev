@@ -36,6 +36,10 @@ const actorSchema = z.object({
 });
 
 const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
+const refuseBodySchema = z.object({
+  actor: actorSchema,
+  reason: z.string().trim().min(1).max(200),
+});
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -180,7 +184,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       pattern: /^\/api\/address-changes\/([\w-]+)\/refuse$/,
       run: async ([changeId], raw) => {
         const actor = readActor(raw);
-        const reason = (raw as { reason?: unknown }).reason;
+        const { reason } = parse(refuseBodySchema, raw);
         const view = await store.mutate((db) => {
           const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
           const change = db.addressChanges[changeIndex];
