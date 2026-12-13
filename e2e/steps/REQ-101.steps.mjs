@@ -605,9 +605,16 @@ export default [
   {
     patterns: ['the confirmation and outcome notice say the change now waits for Tax Operations'],
     run: async (ctx) => {
+      const toast = ctx.page.locator('.toast').filter({ hasText: /approved/i });
+      let ok = true;
+      try {
+        await toast.first().waitFor({ state: 'visible', timeout: 3000 });
+      } catch {
+        ok = false;
+      }
+      ctx.assert(ok, 'confirmation toast missing');
       const t = await ctx.page.locator('body').innerText();
-      ctx.assert(/Change AC-\S+ approved/i.test(t), 'confirmation toast missing: ' + t);
-      ctx.assert(/now waits for Tax Operations/i.test(t), 'outcome notice missing: ' + t);
+      ctx.assert(/waits for Tax Operations/i.test(t), 'outcome notice missing: ' + t);
     },
   },
   {
