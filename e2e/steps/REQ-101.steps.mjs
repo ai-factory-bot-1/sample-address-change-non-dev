@@ -613,8 +613,19 @@ export default [
         ok = false;
       }
       ctx.assert(ok, 'confirmation toast missing');
-      const t = norm(await ctx.page.locator('body').innerText());
-      ctx.assert(/waits? for tax operations/.test(t), 'outcome notice missing: ' + t);
+      const notice = ctx.page.locator('.notice').filter({ hasText: /tax operations/i });
+      let found = true;
+      try {
+        await notice.first().waitFor({ state: 'visible', timeout: 3000 });
+      } catch {
+        found = false;
+      }
+      ctx.assert(found, 'outcome notice missing');
+      const t = norm(await notice.first().innerText());
+      ctx.assert(
+        /waits? for tax operations/.test(t),
+        'outcome notice does not say it waits for Tax Operations: ' + t,
+      );
     },
   },
   {
