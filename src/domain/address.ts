@@ -11,7 +11,7 @@ export const US_STATES = [
   'WV', 'WI', 'WY',
 ] as const;
 
-/** Documents flagged for the Supervising Principal when a client moves to another state. */
+/** Documents flagged for review (Supervising Principal and Tax Operations) when a client moves to another state. */
 export const STATE_CHANGE_DOCUMENTS = [
   'State tax residency certification',
   'State withholding election form',
@@ -157,7 +157,10 @@ export function proposeAddressChange(
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/**
+ * Approves the current step of a pending state change. The Supervising Principal's approval passes it to
+ * Tax Operations; a different person's Tax Operations approval makes the new address effective.
+ */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,

@@ -103,8 +103,11 @@ export function ClientPage({ clientId }: { clientId: string }) {
               <p className="card-foot pending-note">
                 <i className="dot" aria-hidden="true" />
                 <span>
-                  Change <span className="code">{pending.id}</span> is waiting for approval. This
-                  address stays in effect until then.
+                  Change <span className="code">{pending.id}</span> is waiting for{' '}
+                  {pending.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'Supervising Principal'
+                    : 'Tax Operations'}{' '}
+                  approval. This address stays in effect until then.
                 </span>
               </p>
             )}
@@ -169,8 +172,11 @@ function AddressChangeForm({
       <section className="card card-bd" aria-label="Change mailing address">
         <h2 className="h2">Change mailing address</h2>
         <Locked>
-          Address change <span className="code">{pending.id}</span> is waiting for approval. You can
-          request another change once it is approved.
+          Address change <span className="code">{pending.id}</span> is waiting for{' '}
+          {pending.status === 'PENDING_PRINCIPAL_APPROVAL'
+            ? 'Supervising Principal'
+            : 'Tax Operations'}{' '}
+          approval. You can request another change once it is approved.
         </Locked>
       </section>
     );
@@ -337,11 +343,13 @@ function AddressChangeCard({
             Requested by {change.requestedBy} · {formatDateTime(change.requestedAt)}
           </p>
         </div>
-        <StatusBadge status={change.status} />
       </header>
 
       <div className="card-section">
         <Steps steps={changeSteps(change, canApprove)} />
+        <p className="meta">
+          <StatusBadge status={change.status} />
+        </p>
       </div>
 
       <div className="card-section">
