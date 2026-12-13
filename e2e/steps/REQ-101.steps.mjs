@@ -59,6 +59,19 @@ async function givenFirst(ctx) {
   await propose(ctx, OUT);
 }
 async function givenSecond(ctx, who) {
+  const view = await getView(ctx);
+  const open = (view.addressChanges || []).find((c) => c.status === 'PENDING_TAX_APPROVAL');
+  if (open) {
+    ctx.changeId = open.id;
+    return;
+  }
+  const first = (view.addressChanges || []).find((c) => c.status === 'PENDING_PRINCIPAL_APPROVAL');
+  if (first) {
+    ctx.changeId = first.id;
+    const r0 = await approveApi(ctx, 'Supervising Principal', who);
+    ctx.assert(r0.ok, 'first approval failed');
+    return;
+  }
   await givenFirst(ctx);
   const r = await approveApi(ctx, 'Supervising Principal', who);
   ctx.assert(r.ok, 'first approval failed');
