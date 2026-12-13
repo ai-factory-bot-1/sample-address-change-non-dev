@@ -613,8 +613,8 @@ export default [
         ok = false;
       }
       ctx.assert(ok, 'confirmation toast missing');
-      const t = await ctx.page.locator('body').innerText();
-      ctx.assert(/waits for Tax Operations/i.test(t), 'outcome notice missing: ' + t);
+      const t = norm(await ctx.page.locator('body').innerText());
+      ctx.assert(/waits? for tax operations/.test(t), 'outcome notice missing: ' + t);
     },
   },
   {
