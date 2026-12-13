@@ -402,7 +402,13 @@ export default [
       "the Tax Operations approval and the address-effective event are appended to its history with the approver's name, role and time",
     ],
     run: async (ctx) => {
-      await checkHistoryEntry(ctx, 'Approved', 'Taylor Brooks', 'Tax Operations');
+      // The history also holds the earlier Supervising Principal approval; the Tax Operations one is the latest.
+      const item = historyItem(ctx, 'Approved').last();
+      await item.waitFor();
+      const text = await item.innerText();
+      ctx.assert(text.includes('Taylor Brooks'), 'Approval entry should name Taylor Brooks');
+      ctx.assert(text.includes('Tax Operations'), 'Approval entry should show role Tax Operations');
+      ctx.assert((await item.locator('time').count()) > 0, 'Approval entry should show a time');
       const eff = historyItem(ctx, 'Address effective');
       ctx.assert((await eff.count()) > 0, 'History should have an address-effective event');
       ctx.assert(
