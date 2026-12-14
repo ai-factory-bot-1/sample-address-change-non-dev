@@ -17,6 +17,7 @@ import {
   approveAddressChange,
   isPending,
   proposeAddressChange,
+  rejectAddressChange,
 } from '../src/domain/address.ts';
 import { DomainError } from '../src/domain/errors.ts';
 import { requireRole, ROLE_LABELS } from '../src/domain/roles.ts';
@@ -170,6 +171,26 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
           return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/reject$/,
+      run: async ([changeId], raw) => {
+        const actor = readActor(raw);
+        const reason = (raw as { reason?: unknown }).reason;
+        const view = await store.mutate((db) => {
+          const index = db.addressChanges.findIndex((c) => c.id === changeId);
+          const change = db.addressChanges[index];
+          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          db.addressChanges[index] = rejectAddressChange(change, {
+            actor,
+            now: clock().toISOString(),
+            reason: typeof reason === 'string' ? reason : '',
+          });
+          return clientView(db, change.clientId);
         });
         return { status: 200, body: view };
       },

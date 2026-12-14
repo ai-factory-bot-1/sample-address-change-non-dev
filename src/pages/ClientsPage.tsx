@@ -10,7 +10,8 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { formatAddress } from '../domain/address.ts';
+import { approverRole, formatAddress } from '../domain/address.ts';
+import { ROLE_LABELS } from '../domain/roles.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -23,7 +24,12 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const waitingRoles = clients.flatMap((c) => {
+    const role = c.pendingChangeStatus && approverRole({ status: c.pendingChangeStatus });
+    return role ? [role] : [];
+  });
+  const myTurn = waitingRoles.filter((r) => r === actor.role).length;
+  const otherRoles = [...new Set(waitingRoles)].map((r) => ROLE_LABELS[r]).join(' and ');
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -73,10 +79,10 @@ export function ClientsPage() {
                 note:
                   pending === 0
                     ? 'Nothing is waiting'
-                    : approver
+                    : myTurn > 0
                       ? 'Waiting for you'
-                      : 'With the Supervising Principal',
-                needsPerson: true,
+                      : `With ${otherRoles}`,
+                needsPerson: myTurn > 0,
               },
               {
                 label: 'No open changes',
@@ -158,7 +164,12 @@ export function ClientsPage() {
                     {shown.map((client) => (
                       <tr
                         key={client.id}
-                        className={client.pendingChangeStatus ? 'is-link needs-person' : 'is-link'}
+                        className={
+                          client.pendingChangeStatus &&
+                          approverRole({ status: client.pendingChangeStatus }) === actor.role
+                            ? 'is-link needs-person'
+                            : 'is-link'
+                        }
                         onClick={openRow(`/clients/${client.id}`)}
                       >
                         <td>
