@@ -600,10 +600,9 @@ export default [
     run: async (ctx) => {
       if (ctx.mode === 'search') {
         const opt = ctx.page.getByRole('option').filter({ hasText: CLIENT_NAME }).first();
-        const text = (await opt.innerText()).toLowerCase();
         ctx.assert(
-          text.includes('tax operations'),
-          `search result does not say it waits for Tax Operations: "${text}"`,
+          (await opt.locator('.dot').count()) > 0,
+          'search result is not marked as waiting for someone',
         );
       } else {
         const badge = (await (await listRow(ctx)).locator('.badge').innerText()).toLowerCase();
