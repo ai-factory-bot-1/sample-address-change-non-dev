@@ -310,6 +310,7 @@ function AddressChangeCard({
 }) {
   const { actor } = useSession();
   const [error, setError] = useState<string>();
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   const waiting = isPending(change);
   const canApprove = canApproveAddressChange(change, actor);
@@ -339,11 +340,13 @@ function AddressChangeCard({
   const refuse = async () => {
     setBusy(true);
     setError(undefined);
+    setErrors({});
     try {
       const view = await api.refuseAddressChange(change.id, actor, reason);
       toast(`Change ${change.id} refused`);
       onChanged(view, 'Refused. The current address stays in effect.');
     } catch (cause) {
+      if (cause instanceof ApiError) setErrors(cause.fields);
       setError(cause instanceof Error ? cause.message : 'Could not refuse the change.');
     } finally {
       setBusy(false);
@@ -432,9 +435,16 @@ function AddressChangeCard({
                     id={`refuse-${change.id}`}
                     className="input"
                     value={reason}
-                    maxLength={400}
+                    maxLength={200}
+                    aria-invalid={errors.reason ? true : undefined}
+                    aria-describedby={errors.reason ? `refuse-${change.id}-error` : undefined}
                     onChange={(event) => setReason(event.target.value)}
                   />
+                  {errors.reason && (
+                    <p className="field-error" id={`refuse-${change.id}-error`}>
+                      {errors.reason}
+                    </p>
+                  )}
                   <button
                     className="btn"
                     type="button"

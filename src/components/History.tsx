@@ -18,7 +18,7 @@ export function History({ events, label = 'History' }: { events: AuditEvent[]; l
             </div>
             <p className="body-sm">{event.detail}</p>
             <p className="meta">
-              {event.role === 'SYSTEM' ? 'System' : `${event.actor} · ${ROLE_LABELS[event.role]}`}
+              {event.actor} · {event.role === 'SYSTEM' ? 'Automatic' : ROLE_LABELS[event.role]}
             </p>
           </li>
         ))}

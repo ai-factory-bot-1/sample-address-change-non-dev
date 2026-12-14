@@ -87,7 +87,7 @@ export function ClientsPage() {
                   pending === 0
                     ? 'Nothing is waiting'
                     : approver
-                      ? 'Waiting for you'
+                      ? `Waiting for you (${waitingNames})`
                       : `With the ${waitingNames}`,
                 needsPerson: true,
               },
