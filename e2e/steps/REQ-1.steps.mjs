@@ -348,7 +348,11 @@ export default [
     run: async (ctx) => {
       const r = await propose(ctx, OTHER_STATE);
       // The client already has a waiting change: use another client.
-      if (r.status === 409) await propose(ctx, OTHER_STATE, 'C-1002');
+      if (r.status !== 201) {
+        for (const id of ['C-1003', 'C-1004', 'C-1002']) {
+          if ((await propose(ctx, OTHER_STATE, id)).status === 201) break;
+        }
+      }
     },
   },
   {
