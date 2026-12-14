@@ -331,7 +331,7 @@ A search palette that users open from the top bar or with Cmd/Ctrl+K. It jumps t
 
 ## Purpose
 
-Advisors, Supervising Principals and Operations users use it to reach a client, an application or a main page without going through the lists. It also shows which records are waiting for someone.
+Users, including Advisors, Supervising Principals, Operations and Tax Operations, use it to reach a client, an application or a main page without going through the lists. It also shows which records are waiting for someone.
 
 ## Behaviors
 
