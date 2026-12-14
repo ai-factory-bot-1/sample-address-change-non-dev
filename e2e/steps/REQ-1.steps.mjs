@@ -890,10 +890,15 @@ export default [
       'the Address changes to approve note names the Supervising Principal as the role the changes are with',
     ],
     run: async (ctx) => {
-      ctx.assert(
-        /Supervising Principal/.test(await stat(ctx).locator('.stat-note').innerText()),
-        'SP not named',
-      );
+      const note = stat(ctx).locator('.stat-note');
+      const named = await note
+        .filter({ hasText: /Supervising Principal/i })
+        .waitFor({ timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      ctx.assert(named, `SP not named: ${await note.innerText()}`);
     },
   },
 ];
