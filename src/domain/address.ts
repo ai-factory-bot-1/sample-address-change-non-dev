@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_REVIEW: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -150,7 +149,7 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and then Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
@@ -168,35 +167,9 @@ export function approveAddressChange(
   if (!approver) {
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
-  if (actor.role !== approver) {
-    const isApproverRole =
-      actor.role === 'SUPERVISING_PRINCIPAL' || actor.role === 'TAX_OPERATIONS';
-    if (isApproverRole) {
-      throw new DomainError('CONFLICT', 'This address change is not waiting for your approval.');
-    }
-    requireRole(actor, approver, 'approve an address change');
-  }
+  requireRole(actor, approver, 'approve an address change');
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
-  }
-  if (change.status === 'PENDING_PRINCIPAL_APPROVAL') {
-    return {
-      client,
-      change: {
-        ...change,
-        status: 'PENDING_TAX_REVIEW',
-        history: [
-          ...change.history,
-          {
-            at: now,
-            actor: actor.name,
-            role: actor.role,
-            action: 'Approved',
-            detail: 'Supervising Principal approved the change. It now waits for tax review.',
-          },
-        ],
-      },
-    };
   }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
@@ -210,7 +183,7 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Tax Operations approved the change.',
+          detail: 'Supervising Principal approved the change.',
         },
         {
           at: now,
