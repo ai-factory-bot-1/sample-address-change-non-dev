@@ -13,7 +13,6 @@ import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import { approverRoleForStatus, formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { ROLE_LABELS } from '../domain/roles.ts';
-import type { Role } from '../domain/types.ts';
 import { useSession } from '../session.tsx';
 
 const loadClients = () => api.listClients();
@@ -31,7 +30,7 @@ export function ClientsPage() {
     ),
   );
   const approver = waitingRoles.has(actor.role);
-  const withRole = [...waitingRoles].map((r) => ROLE_LABELS[r as Role]).join(' and ');
+  const withRole = [...waitingRoles].map((r) => ROLE_LABELS[r]).join(' and ');
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
