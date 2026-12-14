@@ -12,6 +12,7 @@ import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import { formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
+import { ROLE_LABELS } from '../domain/roles.ts';
 import { useSession } from '../session.tsx';
 
 const loadClients = () => api.listClients();
@@ -23,7 +24,19 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const waitingRoles = [
+    ...new Set(
+      clients.flatMap((c) =>
+        c.pendingChangeStatus === 'PENDING_TAX_APPROVAL'
+          ? ['TAX_OPERATIONS' as const]
+          : c.pendingChangeStatus
+            ? ['SUPERVISING_PRINCIPAL' as const]
+            : [],
+      ),
+    ),
+  ];
+  const waitingNames = waitingRoles.map((r) => ROLE_LABELS[r]).join(' and ');
+  const approver = waitingRoles.includes(actor.role as 'TAX_OPERATIONS');
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -50,7 +63,7 @@ export function ClientsPage() {
           <h1 className="h1">Clients</h1>
           <p className="subtitle">
             {pending > 0
-              ? `${pending} address ${pending === 1 ? 'change needs' : 'changes need'} approval. The current address stays in effect until then.`
+              ? `${pending} address ${pending === 1 ? 'change needs' : 'changes need'} approval from the ${waitingNames}. The current address stays in effect until then.`
               : 'Open a client to view or change their mailing address.'}
           </p>
         </div>
@@ -75,7 +88,7 @@ export function ClientsPage() {
                     ? 'Nothing is waiting'
                     : approver
                       ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                      : `With the ${waitingNames}`,
                 needsPerson: true,
               },
               {

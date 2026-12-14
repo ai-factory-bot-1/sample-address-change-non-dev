@@ -3,6 +3,7 @@ import {
   addressSchema,
   approverRole,
   approveAddressChange,
+  refuseAddressChange,
   canApproveAddressChange,
   changesState,
   proposeAddressChange,
@@ -102,16 +103,40 @@ describe('approveAddressChange', () => {
     expect(canApproveAddressChange(pending.change, advisor)).toBe(false);
   });
 
-  it('makes the new address effective when the Supervising Principal approves', () => {
+  const taxOps = { name: 'Tara Nguyen', role: 'TAX_OPERATIONS' as const };
+
+  it('waits for Tax Operations after the Supervising Principal approves', () => {
     const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    expect(result.change.status).toBe('PENDING_TAX_APPROVAL');
+    expect(result.client.effectiveAddress).toEqual(client.effectiveAddress);
+  });
+
+  it('makes the address effective when Tax Operations approves', () => {
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    const result = approveAddressChange(first.client, first.change, { actor: taxOps, now });
     expect(result.change.status).toBe('EFFECTIVE');
     expect(result.client.effectiveAddress).toEqual(newYork);
     expect(result.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
       'Approved',
+      'Waiting for Tax Operations',
+      'Approved',
       'Address effective',
     ]);
+  });
+
+  it('refuses with a reason only as Tax Operations', () => {
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    expect(() => refuseAddressChange(first.change, 'No', { actor: principal, now })).toThrow(
+      'You need the Tax Operations role to refuse an address change.',
+    );
+    const refused = refuseAddressChange(first.change, 'Bad docs', { actor: taxOps, now });
+    expect(refused.status).toBe('REFUSED');
+    expect(refused.refusalReason).toBe('Bad docs');
+    expect(() => refuseAddressChange(refused, 'again', { actor: taxOps, now })).toThrow(
+      /not waiting/,
+    );
   });
 
   it('only lets a Supervising Principal approve', () => {
@@ -127,6 +152,6 @@ describe('approveAddressChange', () => {
     });
     expect(() =>
       approveAddressChange(approved.client, approved.change, { actor: principal, now }),
-    ).toThrow(/not waiting/);
+    ).toThrow(/You need the Tax Operations role/);
   });
 });

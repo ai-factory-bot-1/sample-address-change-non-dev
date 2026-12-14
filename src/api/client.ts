@@ -53,6 +53,8 @@ export const api = {
     request<ApplicationResponse>(`/api/applications/${id(applicationId)}`),
   submitApplication: (actor: Actor, input: AccountApplicationDraft) =>
     request<ApplicationResponse>('/api/applications', { actor, ...input }),
+  refuseAddressChange: (changeId: string, actor: Actor, reason: string) =>
+    request<ClientView>(`/api/address-changes/${id(changeId)}/refuse`, { actor, reason }),
   approveApplication: (applicationId: string, actor: Actor) =>
     request<ApproveApplicationResponse>(`/api/applications/${id(applicationId)}/approve`, {
       actor,

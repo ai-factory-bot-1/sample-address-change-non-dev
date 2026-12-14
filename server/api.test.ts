@@ -38,7 +38,22 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    const taxOps = { name: 'Tara Nguyen', role: 'TAX_OPERATIONS' };
+    const denied = await handle('POST', '/api/address-changes/AC-2/refuse', {
+      actor: principal,
+      reason: 'x',
+    });
+    expect(denied.status).toBe(403);
+    const noReason = await handle('POST', '/api/address-changes/AC-2/refuse', { actor: taxOps });
+    expect(noReason.status).toBe(400);
+    const done = await handle('POST', '/api/address-changes/AC-2/approve', { actor: taxOps });
+    expect((done.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    const late = await handle('POST', '/api/address-changes/AC-2/refuse', {
+      actor: taxOps,
+      reason: 'x',
+    });
+    expect(late.status).toBe(409);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
