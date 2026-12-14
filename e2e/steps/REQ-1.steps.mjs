@@ -890,6 +890,9 @@ export default [
       'the Address changes to approve note names the Supervising Principal as the role the changes are with',
     ],
     run: async (ctx) => {
+      // The list may have been loaded before the change existed: reload it.
+      await ctx.page.reload();
+      await ctx.page.getByRole('table').waitFor();
       const note = stat(ctx).locator('.stat-note');
       const named = await note
         .filter({ hasText: /Supervising Principal/i })
