@@ -1,7 +1,7 @@
 // Data model shared by the UI (src/) and the API (server/).
 
 /** Who is using the app. The demo has no login: the role is picked in the top bar. */
-export type Role = 'ADVISOR' | 'SUPERVISING_PRINCIPAL' | 'OPERATIONS';
+export type Role = 'ADVISOR' | 'SUPERVISING_PRINCIPAL' | 'TAX_OPERATIONS' | 'OPERATIONS';
 
 export interface Actor {
   name: string;
@@ -40,7 +40,8 @@ export interface Client {
   openedAt: string;
 }
 
-export type AddressChangeStatus = 'PENDING_PRINCIPAL_APPROVAL' | 'EFFECTIVE';
+export type AddressChangeStatus =
+  'PENDING_PRINCIPAL_APPROVAL' | 'PENDING_TAX_OPERATIONS_APPROVAL' | 'EFFECTIVE' | 'REFUSED';
 
 export interface AddressChange {
   id: string;
@@ -52,6 +53,8 @@ export interface AddressChange {
   /** Tax documents that may be affected by a change of state. Shown to the reviewer. */
   flaggedDocuments: string[];
   status: AddressChangeStatus;
+  /** Set when Tax Operations refuses the change. */
+  refusalReason?: string;
   requestedBy: string;
   requestedAt: string;
   history: AuditEvent[];

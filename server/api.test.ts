@@ -38,7 +38,47 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    const taxOps = { name: 'Taylor Brooks', role: 'TAX_OPERATIONS' };
+    const empty = await handle('POST', '/api/address-changes/AC-2/refuse', {
+      actor: taxOps,
+      reason: '',
+    });
+    expect(empty.status).toBe(400);
+    const done = await handle('POST', '/api/address-changes/AC-2/approve', { actor: taxOps });
+    expect(done.status).toBe(200);
+    expect((done.body as ClientView).client.effectiveAddress).toEqual(newYork);
+  });
+
+  it('lets Tax Operations refuse, and then accepts a fresh change', async () => {
+    const { handle } = createTestApi();
+    const taxOps = { name: 'Taylor Brooks', role: 'TAX_OPERATIONS' };
+    await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
+    const wrong = await handle('POST', '/api/address-changes/AC-2/refuse', {
+      actor: principal,
+      reason: 'No',
+    });
+    expect(wrong.status).toBe(403);
+    const refused = await handle('POST', '/api/address-changes/AC-2/refuse', {
+      actor: taxOps,
+      reason: 'Missing form',
+    });
+    expect(refused.status).toBe(200);
+    const view = refused.body as ClientView;
+    expect(view.client.effectiveAddress.state).toBe('NJ');
+    expect(view.addressChanges[0]).toMatchObject({
+      status: 'REFUSED',
+      refusalReason: 'Missing form',
+    });
+    const fresh = await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    expect(fresh.status).toBe(201);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
