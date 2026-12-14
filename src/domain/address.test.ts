@@ -5,7 +5,9 @@ import {
   approveAddressChange,
   canApproveAddressChange,
   changesState,
+  isPending,
   proposeAddressChange,
+  refuseAddressChange,
 } from './address.ts';
 import { DEMO_USERS } from './roles.ts';
 import type { Client } from './types.ts';
@@ -102,14 +104,20 @@ describe('approveAddressChange', () => {
     expect(canApproveAddressChange(pending.change, advisor)).toBe(false);
   });
 
-  it('makes the new address effective when the Supervising Principal approves', () => {
+  it('hands the change to Tax Operations when the Supervising Principal approves', () => {
     const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
-    expect(result.change.status).toBe('EFFECTIVE');
-    expect(result.client.effectiveAddress).toEqual(newYork);
-    expect(result.change.history.map((e) => e.action)).toEqual([
+    expect(result.change.status).toBe('PENDING_TAX_OPS_APPROVAL');
+    expect(result.client.effectiveAddress).toEqual(pending.client.effectiveAddress);
+    const final = approveAddressChange(result.client, result.change, {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+      now,
+    });
+    expect(final.client.effectiveAddress).toEqual(newYork);
+    expect(final.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
-      'Approved',
+      'Principal approved',
+      'Tax Operations approved',
       'Address effective',
     ]);
   });
@@ -121,12 +129,60 @@ describe('approveAddressChange', () => {
   });
 
   it('refuses to approve a change twice', () => {
-    const approved = approveAddressChange(pending.client, pending.change, {
-      actor: principal,
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    const approved = approveAddressChange(first.client, first.change, {
+      actor: DEMO_USERS.TAX_OPERATIONS,
       now,
     });
     expect(() =>
       approveAddressChange(approved.client, approved.change, { actor: principal, now }),
     ).toThrow(/not waiting/);
+  });
+});
+
+describe('two-step approval', () => {
+  const client = {
+    id: 'C-1',
+    name: 'A',
+    email: 'a@x.com',
+    accountNumber: 'WS-1',
+    accountType: 'INDIVIDUAL' as const,
+    effectiveAddress: { line1: '1 Main', city: 'Austin', state: 'TX', postalCode: '78701' },
+    openedAt: '2024-01-01',
+  };
+  const advisor = { name: 'Alex', role: 'ADVISOR' as const };
+  const principal = { name: 'Priya', role: 'SUPERVISING_PRINCIPAL' as const };
+  const tax = { name: 'Taylor', role: 'TAX_OPERATIONS' as const };
+  const proposed = { line1: '2 Oak', city: 'Miami', state: 'FL', postalCode: '33101' };
+
+  it('needs principal then tax operations before taking effect', () => {
+    const { change } = proposeAddressChange(client, proposed, false, {
+      id: 'AC-1',
+      actor: advisor,
+      now: 't0',
+    });
+    const first = approveAddressChange(client, change, { actor: principal, now: 't1' });
+    expect(first.change.status).toBe('PENDING_TAX_OPS_APPROVAL');
+    expect(first.client.effectiveAddress.state).toBe('TX');
+    expect(() =>
+      approveAddressChange(client, first.change, { actor: principal, now: 't2' }),
+    ).toThrow();
+    const second = approveAddressChange(client, first.change, { actor: tax, now: 't2' });
+    expect(second.change.status).toBe('EFFECTIVE');
+    expect(second.client.effectiveAddress.state).toBe('FL');
+  });
+
+  it('refuses with a reason only for tax operations', () => {
+    const { change } = proposeAddressChange(client, proposed, false, {
+      id: 'AC-1',
+      actor: advisor,
+      now: 't0',
+    });
+    const waiting = approveAddressChange(client, change, { actor: principal, now: 't1' }).change;
+    expect(() => refuseAddressChange(waiting, 'no', { actor: advisor, now: 't2' })).toThrow();
+    expect(() => refuseAddressChange(waiting, '', { actor: tax, now: 't2' })).toThrow();
+    const refused = refuseAddressChange(waiting, 'Bad docs', { actor: tax, now: 't2' });
+    expect(refused.status).toBe('REFUSED');
+    expect(isPending(refused)).toBe(false);
   });
 });
