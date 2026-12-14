@@ -23,15 +23,7 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const waitingFor = (status: string) =>
-    status === 'PENDING_TAX_REVIEW' ? 'TAX_OPERATIONS' : 'SUPERVISING_PRINCIPAL';
-  const taxWaiting = clients.some((c) => c.pendingChangeStatus === 'PENDING_TAX_REVIEW');
-  const principalWaiting = clients.some(
-    (c) => c.pendingChangeStatus && c.pendingChangeStatus !== 'PENDING_TAX_REVIEW',
-  );
-  const mine = clients.some(
-    (c) => c.pendingChangeStatus && waitingFor(c.pendingChangeStatus) === actor.role,
-  );
+  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -81,13 +73,9 @@ export function ClientsPage() {
                 note:
                   pending === 0
                     ? 'Nothing is waiting'
-                    : mine
+                    : approver
                       ? 'Waiting for you'
-                      : taxWaiting && !principalWaiting
-                        ? 'Waiting for tax review'
-                        : taxWaiting
-                          ? 'With the Supervising Principal or waiting for tax review'
-                          : 'With the Supervising Principal',
+                      : 'With the Supervising Principal',
                 needsPerson: true,
               },
               {

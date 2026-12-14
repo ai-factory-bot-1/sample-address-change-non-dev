@@ -189,7 +189,7 @@ function AddressChangeForm({
         view,
         latest?.status === 'EFFECTIVE'
           ? 'The new address is effective.'
-          : 'The state changes, so the Supervising Principal and then Tax Operations must approve this change. The current address stays in effect until then.',
+          : `The state changes, so a ${latest ? approverLabel(latest) : 'reviewer'} must approve this change. The current address stays effective until then.`,
       );
     } catch (cause) {
       if (cause instanceof ApiError) setErrors(cause.fields);
@@ -201,9 +201,9 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state waits for the Supervising Principal and then Tax Operations before it takes effect.'
+    ? 'A move to another state needs Supervising Principal approval.'
     : changesState(current, address)
-      ? `Moves from ${current.state} to ${address.state}. This change waits for the Supervising Principal and then Tax Operations before it takes effect.`
+      ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
       : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
 
   return (
@@ -261,29 +261,10 @@ function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
-    const atPrincipal = change.status === 'PENDING_PRINCIPAL_APPROVAL';
-    const principal = change.history.find((event) => event.action === 'Approved');
     steps.push({
       label: 'Principal approval',
-      caption: atPrincipal ? (canApprove ? 'Needs you' : 'Waiting for approval') : principal?.actor,
-      state: atPrincipal ? 'current' : 'done',
-    });
-    steps.push({
-      label: 'Tax review',
-      caption:
-        change.status === 'PENDING_TAX_REVIEW'
-          ? canApprove
-            ? 'Needs you'
-            : 'Waiting for tax review'
-          : change.status === 'EFFECTIVE'
-            ? approval?.actor
-            : 'After principal approval',
-      state:
-        change.status === 'PENDING_TAX_REVIEW'
-          ? 'current'
-          : change.status === 'EFFECTIVE'
-            ? 'done'
-            : 'upcoming',
+      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
+      state: waiting ? 'current' : 'done',
     });
   }
   steps.push({
@@ -322,7 +303,7 @@ function AddressChangeCard({
       onChanged(
         view,
         updated && isPending(updated)
-          ? `Approved. The change now waits for ${approverLabel(updated)}.`
+          ? `Approved. The change now waits for a ${approverLabel(updated)}.`
           : 'Approved. The new address is effective.',
       );
     } catch (cause) {
@@ -404,7 +385,7 @@ function AddressChangeCard({
             </div>
           ) : (
             <Locked>
-              Waiting for {approverLabel(change)}. Switch role in the top bar to approve.
+              Waiting for a {approverLabel(change)}. Switch role in the top bar to approve.
             </Locked>
           )}
         </div>
