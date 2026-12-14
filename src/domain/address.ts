@@ -266,3 +266,13 @@ export function refuseAddressChange(
     ],
   };
 }
+
+/** True while the tax documents flagged for a change should still be listed. */
+export function showsFlaggedDocuments(change: AddressChange): boolean {
+  return change.flaggedDocuments.length > 0 && isPending(change);
+}
+
+/** The role a change in this waiting status is with, or undefined when nothing is waiting. */
+export function approverRoleForStatus(status: AddressChangeStatus): Role | undefined {
+  return APPROVER_FOR_STATUS[status];
+}

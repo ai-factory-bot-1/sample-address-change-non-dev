@@ -10,7 +10,7 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { formatAddress } from '../domain/address.ts';
+import { approverRoleForStatus, formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { ROLE_LABELS } from '../domain/roles.ts';
 import type { Role } from '../domain/types.ts';
@@ -27,13 +27,7 @@ export function ClientsPage() {
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
   const waitingRoles = new Set(
     clients.flatMap((c) =>
-      c.pendingChangeStatus
-        ? [
-            c.pendingChangeStatus === 'PENDING_TAX_APPROVAL'
-              ? 'TAX_OPERATIONS'
-              : 'SUPERVISING_PRINCIPAL',
-          ]
-        : [],
+      c.pendingChangeStatus ? (approverRoleForStatus(c.pendingChangeStatus) ?? []) : [],
     ),
   );
   const approver = waitingRoles.has(actor.role);

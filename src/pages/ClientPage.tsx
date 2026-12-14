@@ -4,7 +4,7 @@ import type { ClientView } from '../api/contract.ts';
 import { useResource } from '../api/useResource.ts';
 import { AddressFields, EMPTY_ADDRESS } from '../components/AddressFields.tsx';
 import { Avatar } from '../components/Avatar.tsx';
-import { Field, useFocusFirstError } from '../components/Field.tsx';
+import { describedBy, Field, useFocusFirstError } from '../components/Field.tsx';
 import { History } from '../components/History.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -19,6 +19,7 @@ import {
   changesState,
   formatAddress,
   isPending,
+  showsFlaggedDocuments,
 } from '../domain/address.ts';
 import { ROLE_LABELS } from '../domain/roles.ts';
 import type { Address, AddressChange, FieldErrors } from '../domain/types.ts';
@@ -390,7 +391,7 @@ function AddressChangeCard({
           </div>
         </dl>
 
-        {change.flaggedDocuments.length > 0 && change.status !== 'REFUSED' && (
+        {showsFlaggedDocuments(change) && (
           <div className="docs">
             <p className="label">Tax documents that may be affected</p>
             <ul className="doc-list">
@@ -412,7 +413,7 @@ function AddressChangeCard({
               <div>
                 <p className="approval-title">Approve this change?</p>
                 <p className="body-sm">
-                  {change.status === 'PENDING_TAX_APPROVAL'
+                  {approverRole(change) === 'TAX_OPERATIONS'
                     ? 'The new address takes effect as soon as you approve.'
                     : 'The change then waits for Tax Operations approval.'}
                 </p>
@@ -437,7 +438,7 @@ function AddressChangeCard({
                   className="input"
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
-                  aria-invalid={reasonError ? true : undefined}
+                  {...describedBy(`refuse-reason-${change.id}`, reasonError, true)}
                 />
               </Field>
               <button className="btn" type="button" disabled={busy} onClick={() => void refuse()}>

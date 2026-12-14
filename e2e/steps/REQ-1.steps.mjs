@@ -346,7 +346,9 @@ export default [
       'a move to another state has a request in its history',
     ],
     run: async (ctx) => {
-      await propose(ctx, OTHER_STATE);
+      const r = await propose(ctx, OTHER_STATE);
+      // The client already has a waiting change: use another client.
+      if (r.status === 409) await propose(ctx, OTHER_STATE, 'C-1002');
     },
   },
   {
