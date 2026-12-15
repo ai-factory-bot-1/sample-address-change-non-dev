@@ -23,15 +23,23 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const waitingForYou = clients.filter(
+    (c) =>
+      (c.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL' &&
+        actor.role === 'SUPERVISING_PRINCIPAL') ||
+      (c.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL' &&
+        actor.role === 'TAX_OPERATIONS'),
+  ).length;
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
   const [onlyWaiting, setOnlyWaiting] = useState(false);
+  const [taxOnly, setTaxOnly] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const shown = clients.filter(
     (client) =>
       (!onlyWaiting || client.pendingChangeStatus) &&
+      (!taxOnly || client.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL') &&
       matchesQuery(query, [
         client.name,
         client.id,
@@ -73,9 +81,9 @@ export function ClientsPage() {
                 note:
                   pending === 0
                     ? 'Nothing is waiting'
-                    : approver
-                      ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                    : waitingForYou > 0
+                      ? `Waiting for you: ${waitingForYou}`
+                      : 'With Supervising Principal or Tax Operations',
                 needsPerson: true,
               },
               {
@@ -111,7 +119,17 @@ export function ClientsPage() {
                 waitingLabel="To approve"
                 waitingCount={pending}
                 onlyWaiting={onlyWaiting}
-                onOnlyWaiting={setOnlyWaiting}
+                onOnlyWaiting={(value) => {
+                  setOnlyWaiting(value);
+                  setTaxOnly(false);
+                }}
+                taxFilter={{
+                  active: taxOnly,
+                  onSelect: () => {
+                    setTaxOnly(true);
+                    setOnlyWaiting(false);
+                  },
+                }}
                 searchRef={searchRef}
                 summary={
                   filtered
@@ -130,6 +148,7 @@ export function ClientsPage() {
                       onClick={() => {
                         setQuery('');
                         setOnlyWaiting(false);
+                        setTaxOnly(false);
                         searchRef.current?.focus();
                       }}
                     >
@@ -174,7 +193,7 @@ export function ClientsPage() {
                         </td>
                         <td className="code">{client.id}</td>
                         <td>
-                          <span className="code">{client.accountNumber}</span>
+                          <span className="code">•••• {client.accountNumber.slice(-4)}</span>
                           <span className="cell-sub">
                             {ACCOUNT_TYPE_LABELS[client.accountType]}
                           </span>

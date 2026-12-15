@@ -34,12 +34,16 @@ describe('client address change', () => {
     expect(await screen.findByText(/Supervising Principal must approve/)).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent('Princeton, NJ 08542');
     const card = screen.getByRole('article', { name: 'Address change AC-2' });
-    expect(within(card).getByText('Awaiting approval')).toBeInTheDocument();
+    expect(within(card).getByText('Awaiting Supervising Principal')).toBeInTheDocument();
     expect(within(card).getByText('State tax residency certification')).toBeInTheDocument();
 
     await actAs('Supervising Principal');
     await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
 
+    expect(await screen.findByText(/change now waits for Tax Operations/)).toBeInTheDocument();
+    expect(screen.getByTestId('effective-address')).toHaveTextContent('Princeton, NJ 08542');
+    await actAs('Tax Operations');
+    await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
     expect(await screen.findByText('Approved. The new address is effective.')).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent(
       '200 Park Avenue, New York, NY 10166',
@@ -53,6 +57,36 @@ describe('client address change', () => {
     await user.click(screen.getByRole('button', { name: 'Submit address change' }));
     expect(await screen.findByText('Enter the street address')).toBeInTheDocument();
     expect(screen.getByText('Enter a 5-digit ZIP code')).toBeInTheDocument();
+  });
+});
+
+describe('client list approval filters', () => {
+  it('filters Tax Operations work with search and clears the filters', async () => {
+    const { handle } = createTestApi();
+    await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: { name: 'Alex Morgan', role: 'ADVISOR' },
+      proposedAddress: {
+        line1: '200 Park Avenue',
+        city: 'New York',
+        state: 'NY',
+        postalCode: '10166',
+      },
+    });
+    await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: { name: 'Priya Shah', role: 'SUPERVISING_PRINCIPAL' },
+    });
+    vi.stubGlobal('fetch', fetchFor(handle));
+    window.history.pushState(null, '', '/clients');
+    render(<App />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Clients' });
+    await user.click(await screen.findByRole('button', { name: 'Awaiting Tax Operations' }));
+    const search = screen.getByLabelText('Filter clients');
+    await user.type(search, 'unmatched search');
+    expect(screen.getByText('No clients match')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show all clients' }));
+    expect(search).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

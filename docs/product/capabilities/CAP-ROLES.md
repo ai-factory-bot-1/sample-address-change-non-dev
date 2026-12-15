@@ -1,7 +1,7 @@
 ---
 id: CAP-ROLES
 title: Acting-as role selection
-description: There is no login. Users pick Advisor, Supervising Principal or Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
+description: There is no login. Users pick Advisor, Supervising Principal, Operations or Tax Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
 sources:
   - server/api.ts
   - src/components/Shell.tsx
@@ -10,14 +10,14 @@ sources:
   - src/session.tsx
 behaviors:
   - id: CAP-ROLES-B01
-    description: 'The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.'
+    description: 'The system shows an "Acting as" picker in the top bar with four roles: Advisor, Supervising Principal, Operations and Tax Operations.'
     criteria:
       - given: Any page is open
         when: The user looks at the top bar
-        then: A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations.
+        then: A select labelled "Acting as" shows the options Advisor, Supervising Principal, Operations and Tax Operations.
       - given: The picker is shown
         when: The user opens it
-        then: The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected.
+        then: The option labels come from the role label table and the current role is selected.
     evidence:
       code:
         - path: src/components/Shell.tsx
@@ -109,9 +109,9 @@ behaviors:
   - id: CAP-ROLES-B05
     description: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
     criteria:
-      - given: The role is Advisor, Supervising Principal or Operations
+      - given: The role is Advisor, Supervising Principal, Operations or Tax Operations
         when: The top bar renders
-        then: The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar.
+        then: The user chip shows Alex Morgan, Priya Shah, Sam Rivera or Jordan Lee respectively, with an initials avatar.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -164,12 +164,12 @@ behaviors:
           name: only lets Operations approve
     provenance: inferred
   - id: CAP-ROLES-B07
-    description: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
+    description: The system checks that the actor sent with a write request has a name and a known role, including Tax Operations, and rejects the request otherwise.
     criteria:
-      - given: A POST body has an actor with an empty name or a role that is not one of the three
+      - given: A POST body has an actor with an empty name or a role that is not one of the four
         when: The API parses the request
-        then: It answers 400 VALIDATION with the message "Check the highlighted fields."
-      - given: A POST body has an actor with a trimmed name of 1 to 80 characters and a known role
+        then: It answers 400 VALIDATION with the message "Check the highlighted fields.".
+      - given: A POST body has an actor with a trimmed name of 1 to 80 characters and a known role such as TAX_OPERATIONS
         when: The API parses the request
         then: The actor is accepted.
     evidence:
@@ -183,7 +183,9 @@ behaviors:
         - path: src/domain/roles.ts
           symbols:
             - ROLE_LABELS
-      tests: []
+      tests:
+        - path: server/api.test.ts
+          name: holds a New Jersey to New York move until the Supervising Principal approves
     provenance: inferred
   - id: CAP-ROLES-B08
     description: The system throws an error if a component reads the session outside the session provider.
@@ -204,7 +206,7 @@ behaviors:
 
 # Acting-as role selection
 
-There is no login. Users pick Advisor, Supervising Principal or Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
+There is no login. Users pick Advisor, Supervising Principal, Operations or Tax Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
 
 ## Purpose
 
@@ -212,10 +214,10 @@ Lets demo users act as an Advisor, a Supervising Principal or Operations without
 
 ## Behaviors
 
-### CAP-ROLES-B01: The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.
+### CAP-ROLES-B01: The system shows an "Acting as" picker in the top bar with four roles: Advisor, Supervising Principal, Operations and Tax Operations.
 
-- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations..
-- **Given** The picker is shown, **when** The user opens it, **then** The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected..
+- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled "Acting as" shows the options Advisor, Supervising Principal, Operations and Tax Operations..
+- **Given** The picker is shown, **when** The user opens it, **then** The option labels come from the role label table and the current role is selected..
 
 Code: `src/components/Shell.tsx` (`Shell`), `src/domain/roles.ts` (`ROLE_LABELS`), `src/session.tsx` (`useSession`)
 
@@ -250,7 +252,7 @@ Tests: `src/App.test.tsx`: "sends a move to another state for approval, then app
 
 ### CAP-ROLES-B05: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
 
-- **Given** The role is Advisor, Supervising Principal or Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar..
+- **Given** The role is Advisor, Supervising Principal, Operations or Tax Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah, Sam Rivera or Jordan Lee respectively, with an initials avatar..
 
 Code: `src/domain/roles.ts` (`DEMO_USERS`), `src/components/Shell.tsx` (`Shell`), `src/session.tsx` (`ActorProvider`)
 
@@ -266,14 +268,14 @@ Code: `src/domain/roles.ts` (`requireRole`, `ROLE_LABELS`), `src/domain/errors.t
 
 Tests: `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `server/api.test.ts`: "checks the role before validating the address (403, not 400)"; `src/domain/address.test.ts`: "only lets an Advisor propose a change"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve"; `src/domain/accountOpening.test.ts`: "only lets Operations approve"
 
-### CAP-ROLES-B07: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
+### CAP-ROLES-B07: The system checks that the actor sent with a write request has a name and a known role, including Tax Operations, and rejects the request otherwise.
 
-- **Given** A POST body has an actor with an empty name or a role that is not one of the three, **when** The API parses the request, **then** It answers 400 VALIDATION with the message "Check the highlighted fields.".
-- **Given** A POST body has an actor with a trimmed name of 1 to 80 characters and a known role, **when** The API parses the request, **then** The actor is accepted..
+- **Given** A POST body has an actor with an empty name or a role that is not one of the four, **when** The API parses the request, **then** It answers 400 VALIDATION with the message "Check the highlighted fields."..
+- **Given** A POST body has an actor with a trimmed name of 1 to 80 characters and a known role such as TAX_OPERATIONS, **when** The API parses the request, **then** The actor is accepted..
 
 Code: `server/api.ts` (`actorSchema`, `actorBodySchema`, `parse`, `createApi`), `src/domain/roles.ts` (`ROLE_LABELS`)
 
-Tests: none yet
+Tests: `server/api.test.ts`: "holds a New Jersey to New York move until the Supervising Principal approves"
 
 ### CAP-ROLES-B08: The system throws an error if a component reads the session outside the session provider.
 
@@ -285,8 +287,8 @@ Tests: none yet
 
 ## Business rules
 
-- There are exactly three roles: ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal) and OPERATIONS (Operations).
-- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations).
+- There are exactly four roles: ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal), OPERATIONS (Operations) and TAX_OPERATIONS (Tax Operations).
+- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations), Jordan Lee (Tax Operations). Demo data uses fictional people only.
 - The default role is Advisor.
 - The role is kept in local storage under advisor-workstation.role. The sidebar-collapsed setting in Shell uses a separate key and is not part of this capability.
 - Pages and the domain ask which role may act (requireRole, canApprove… helpers) and do not compare roles themselves. Those checks live in other capabilities.
