@@ -1,4 +1,11 @@
-import type { AccountApplicationDraft, Actor, Address, FieldErrors } from '../domain/types.ts';
+import type {
+  AccountApplicationDraft,
+  Actor,
+  Address,
+  FieldErrors,
+  Requester,
+  RequestChannel,
+} from '../domain/types.ts';
 import type {
   ApiErrorBody,
   ApplicationResponse,
@@ -43,10 +50,30 @@ const id = encodeURIComponent;
 export const api = {
   listClients: () => request<ClientsResponse>('/api/clients'),
   getClient: (clientId: string) => request<ClientView>(`/api/clients/${id(clientId)}`),
-  proposeAddressChange: (clientId: string, actor: Actor, proposedAddress: Address) =>
-    request<ClientView>(`/api/clients/${id(clientId)}/address-changes`, { actor, proposedAddress }),
-  approveAddressChange: (changeId: string, actor: Actor) =>
-    request<ClientView>(`/api/address-changes/${id(changeId)}/approve`, { actor }),
+  proposeAddressChange: (
+    clientId: string,
+    actor: Actor,
+    proposedAddress: Address,
+    requester?: Requester,
+    requestChannel?: RequestChannel,
+  ) =>
+    request<ClientView>(`/api/clients/${id(clientId)}/address-changes`, {
+      actor,
+      proposedAddress,
+      requester,
+      requestChannel,
+    }),
+  approveAddressChange: (
+    changeId: string,
+    actor: Actor,
+    taxDocumentsReviewed = false,
+    phoneConfirmed = false,
+  ) =>
+    request<ClientView>(`/api/address-changes/${id(changeId)}/approve`, {
+      actor,
+      taxDocumentsReviewed,
+      phoneConfirmed,
+    }),
 
   listApplications: () => request<ApplicationsResponse>('/api/applications'),
   getApplication: (applicationId: string) =>

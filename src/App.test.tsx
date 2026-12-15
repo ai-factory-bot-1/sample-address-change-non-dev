@@ -29,9 +29,15 @@ describe('client address change', () => {
     await user.type(screen.getByLabelText('City'), 'New York');
     await user.selectOptions(screen.getByLabelText('State'), 'NY');
     await user.type(screen.getByLabelText('ZIP code'), '10166');
+    await user.selectOptions(screen.getByLabelText('Requester'), 'Client');
+    await user.selectOptions(screen.getByLabelText('Request channel'), 'Phone');
     await user.click(screen.getByRole('button', { name: 'Submit address change' }));
 
-    expect(await screen.findByText(/Supervising Principal must approve/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /This change waits for Supervising Principal approval and then Tax Operations approval/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent('Princeton, NJ 08542');
     const card = screen.getByRole('article', { name: 'Address change AC-2' });
     expect(within(card).getByText('Awaiting approval')).toBeInTheDocument();
@@ -40,6 +46,15 @@ describe('client address change', () => {
     await actAs('Supervising Principal');
     await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
 
+    expect(
+      await screen.findByText(/Approved. The change now waits for a Tax Operations/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('effective-address')).toHaveTextContent('Princeton, NJ 08542');
+    await actAs('Tax Operations');
+    await user.click(
+      within(card).getByLabelText('I confirm the flagged tax documents were reviewed'),
+    );
+    await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
     expect(await screen.findByText('Approved. The new address is effective.')).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent(
       '200 Park Avenue, New York, NY 10166',
