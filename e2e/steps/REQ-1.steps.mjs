@@ -556,7 +556,10 @@ add(
   },
 );
 add('A third fictional client has no open address change', async (c) => {
-  c.third = (await get(c, '/api/clients')).clients[2];
+  const clients = (await get(c, '/api/clients')).clients;
+  c.third = clients[2];
+  c.assert(!!c.third && !c.third.pendingChangeStatus, 'Third client has an open change');
+  c.noOpenCount = clients.filter((client) => !client.pendingChangeStatus).length;
 });
 add('A Supervising Principal opens the Clients list', async (c) => openList(c, 'principal'));
 add('A Tax Operations reviewer opens the Clients list', async (c) => openList(c, 'tax'));
@@ -568,7 +571,7 @@ add(
       'Wrong pending count',
     );
     c.assert(
-      (await stat(c, 'No open changes').locator('.figure').innerText()).trim() === '1',
+      Number(await stat(c, 'No open changes').locator('.figure').innerText()) === c.noOpenCount,
       'Wrong no-open count',
     );
   },
