@@ -23,7 +23,13 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const ownPending = clients.filter(
+    (c) =>
+      (actor.role === 'SUPERVISING_PRINCIPAL' &&
+        c.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL') ||
+      (actor.role === 'TAX_OPERATIONS' &&
+        c.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL'),
+  ).length;
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -73,9 +79,9 @@ export function ClientsPage() {
                 note:
                   pending === 0
                     ? 'Nothing is waiting'
-                    : approver
-                      ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                    : ownPending > 0
+                      ? `${ownPending} waiting for you; others may be waiting for another role`
+                      : 'With the Supervising Principal or Tax Operations',
                 needsPerson: true,
               },
               {
