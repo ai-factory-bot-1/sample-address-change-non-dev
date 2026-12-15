@@ -15,6 +15,7 @@ import {
 import {
   addressSchema,
   approveAddressChange,
+  refuseAddressChange,
   isPending,
   proposeAddressChange,
 } from '../src/domain/address.ts';
@@ -170,6 +171,26 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
           return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/refuse$/,
+      run: async ([changeId], raw) => {
+        const actor = readActor(raw);
+        const reason = (raw as { reason?: unknown }).reason;
+        const view = await store.mutate((db) => {
+          const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
+          const change = db.addressChanges[changeIndex];
+          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          db.addressChanges[changeIndex] = refuseAddressChange(change, {
+            actor,
+            now: clock().toISOString(),
+            reason,
+          });
+          return clientView(db, change.clientId);
         });
         return { status: 200, body: view };
       },

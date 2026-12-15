@@ -17,6 +17,8 @@ interface Result {
   code?: string;
   /** Shows the orange dot: this record is waiting for someone. */
   needsPerson?: boolean;
+  /** Who the record is waiting for, when known. */
+  waitingFor?: string;
   /** Everything the search looks at. */
   text: string[];
 }
@@ -57,6 +59,9 @@ async function loadRecords(): Promise<Result[]> {
         sub: address,
         code: client.id,
         needsPerson: Boolean(client.pendingChangeStatus),
+        ...(client.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL' && {
+          waitingFor: 'Waiting for Tax Operations',
+        }),
         text: [client.id, client.accountNumber, client.email, address],
       };
     }),
@@ -248,6 +253,7 @@ export function SearchPalette({ onClose }: { onClose: (reason?: 'dismiss' | 'nav
                     <span className="palette-sub">{result.sub}</span>
                   </span>
                   {result.needsPerson && <i className="dot" aria-hidden="true" />}
+                  {result.waitingFor && <span className="cell-sub">{result.waitingFor}</span>}
                   {result.code && <span className="code">{result.code}</span>}
                 </div>
               ))}
