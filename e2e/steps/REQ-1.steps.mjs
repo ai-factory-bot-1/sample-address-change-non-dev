@@ -492,10 +492,11 @@ add('An Operations user approves the application', async (c) => {
     actor: actors.operations,
   });
   c.body = await c.response.json();
+  c.assert(c.response.ok(), 'Application approval failed');
 });
 add('The application shows that the account was opened', async (c) => {
   await open(c, 'Operations', `/applications/${c.applicationId}`);
-  await checkText(c, c.page.locator('main'), /opened/i, 'Account not opened');
+  await c.page.locator('main').getByText('Account opened', { exact: true }).waitFor();
 });
 add('A caller requests the client list through the API', async (c) => {
   c.listResponse = await get(c, '/api/clients');
