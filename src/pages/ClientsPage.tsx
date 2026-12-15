@@ -23,22 +23,7 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const principalPending = clients.some(
-    (c) => c.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL',
-  );
-  const taxPending = clients.some((c) => c.pendingChangeStatus === 'PENDING_TAX_APPROVAL');
-  const pendingNotes = [
-    principalPending &&
-      (actor.role === 'SUPERVISING_PRINCIPAL'
-        ? 'Waiting for you (Supervising Principal)'
-        : 'With the Supervising Principal'),
-    taxPending &&
-      (actor.role === 'TAX_OPERATIONS'
-        ? 'Waiting for you (Tax Operations)'
-        : 'With Tax Operations'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -66,7 +51,7 @@ export function ClientsPage() {
           <p className="subtitle">
             {pending > 0
               ? `${pending} address ${pending === 1 ? 'change needs' : 'changes need'} approval. The current address stays in effect until then.`
-              : 'No address changes need approval. Open a client to view or change their mailing address.'}
+              : 'Open a client to view or change their mailing address.'}
           </p>
         </div>
       </header>
@@ -85,7 +70,12 @@ export function ClientsPage() {
               {
                 label: 'Address changes to approve',
                 value: pending,
-                note: pending === 0 ? 'Nothing is waiting' : pendingNotes,
+                note:
+                  pending === 0
+                    ? 'Nothing is waiting'
+                    : approver
+                      ? 'Waiting for you'
+                      : 'With the Supervising Principal',
                 needsPerson: true,
               },
               {

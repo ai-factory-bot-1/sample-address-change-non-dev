@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { DEMO_USERS, requireRole, ROLE_LABELS } from './roles.ts';
+import { requireRole } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -11,7 +11,7 @@ export const US_STATES = [
   'WV', 'WI', 'WY',
 ] as const;
 
-/** Documents flagged for both reviewers when a client moves to another state. */
+/** Documents flagged for the Supervising Principal when a client moves to another state. */
 export const STATE_CHANGE_DOCUMENTS = [
   'State tax residency certification',
   'State withholding election form',
@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -53,7 +52,7 @@ export function approverRole(change: AddressChange): Role | undefined {
 
 /** True when `actor` is the one who can approve this change now. */
 export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
-  return approverRole(change) === actor.role && actor.name === DEMO_USERS[actor.role].name;
+  return approverRole(change) === actor.role;
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */
@@ -76,8 +75,8 @@ export function changesState(current: Address, proposed: Address): boolean {
 /**
  * An advisor proposes a new mailing address for a client.
  * - Same state: the new address is effective immediately.
- * - Different state: the change waits for principal and tax approvals, and the
- *   state tax documents are flagged for both reviewers.
+ * - Different state: the change waits for Supervising Principal approval, and the
+ *   state tax documents are flagged for the reviewer.
  */
 export function proposeAddressChange(
   client: Client,
@@ -150,14 +149,14 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approvals required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Record the next approval; the address becomes effective after Tax Operations approves. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -168,30 +167,15 @@ export function approveAddressChange(
   if (!approver) {
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
-  if (actor.role === 'TAX_OPERATIONS' && approver === 'SUPERVISING_PRINCIPAL') {
-    throw new DomainError('CONFLICT', 'Supervising Principal approval is needed first.');
-  }
-  if (actor.role === 'SUPERVISING_PRINCIPAL' && approver === 'TAX_OPERATIONS') {
-    throw new DomainError('CONFLICT', 'Supervising Principal approval has already been recorded.');
-  }
   requireRole(actor, approver, 'approve an address change');
-  if (actor.name !== DEMO_USERS[approver].name) {
-    throw new DomainError(
-      'FORBIDDEN',
-      `Only the named ${ROLE_LABELS[approver]} reviewer can approve.`,
-    );
-  }
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
   return {
-    client:
-      approver === 'TAX_OPERATIONS'
-        ? { ...client, effectiveAddress: change.proposedAddress }
-        : client,
+    client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
       ...change,
-      status: approver === 'SUPERVISING_PRINCIPAL' ? 'PENDING_TAX_APPROVAL' : 'EFFECTIVE',
+      status: 'EFFECTIVE',
       history: [
         ...change.history,
         {
@@ -199,19 +183,15 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: `${ROLE_LABELS[approver]} approved the change.`,
+          detail: 'Supervising Principal approved the change.',
         },
-        ...(approver === 'TAX_OPERATIONS'
-          ? [
-              {
-                at: now,
-                actor: 'System',
-                role: 'SYSTEM' as const,
-                action: 'Address effective',
-                detail: 'The new address is effective.',
-              },
-            ]
-          : []),
+        {
+          at: now,
+          actor: 'System',
+          role: 'SYSTEM',
+          action: 'Address effective',
+          detail: 'The new address is effective.',
+        },
       ],
     },
   };
