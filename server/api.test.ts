@@ -38,7 +38,77 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    expect(
+      ((await handle('GET', '/api/clients')).body as ClientsResponse).clients.find(
+        (c) => c.id === 'C-1001',
+      )?.pendingChangeStatus,
+    ).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
+    const final = await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+    });
+    expect(final.status).toBe(200);
+    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
+  });
+
+  it('refuses out-of-order, wrong reviewer and repeated approvals without changes', async () => {
+    const { handle } = createTestApi();
+    await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    const path = '/api/address-changes/AC-2/approve';
+    const before = (await handle('GET', '/api/clients/C-1001')).body;
+    for (const actor of [
+      DEMO_USERS.TAX_OPERATIONS,
+      { ...principal, name: 'Other reviewer' },
+      operations,
+    ]) {
+      const refused = await handle('POST', path, { actor });
+      expect(refused.status).toBe(403);
+      expect(JSON.stringify(refused.body)).not.toContain('Princeton');
+      expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(before);
+    }
+    await handle('POST', path, { actor: principal });
+    const midway = (await handle('GET', '/api/clients/C-1001')).body;
+    for (const actor of [
+      operations,
+      { ...DEMO_USERS.TAX_OPERATIONS, name: 'Other reviewer' },
+      { ...DEMO_USERS.TAX_OPERATIONS, name: principal.name },
+    ]) {
+      expect((await handle('POST', path, { actor })).status).toBe(403);
+      expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(midway);
+    }
+    expect(
+      (
+        await handle('POST', '/api/clients/C-1001/address-changes', {
+          actor: advisor,
+          proposedAddress: newYork,
+        })
+      ).status,
+    ).toBe(409);
+    await handle('POST', path, { actor: DEMO_USERS.TAX_OPERATIONS });
+    expect((await handle('POST', path, { actor: DEMO_USERS.TAX_OPERATIONS })).status).toBe(409);
+    expect((await handle('POST', path, { actor: { name: 'Demo', role: 'UNKNOWN' } })).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await handle('POST', '/api/applications/APP-1/approve', {
+          actor: DEMO_USERS.TAX_OPERATIONS,
+        })
+      ).status,
+    ).toBe(403);
+    for (const actor of [operations, DEMO_USERS.TAX_OPERATIONS]) {
+      expect(
+        (
+          await handle('POST', '/api/clients/C-1001/address-changes', {
+            actor,
+            proposedAddress: newYork,
+          })
+        ).status,
+      ).toBe(403);
+    }
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
