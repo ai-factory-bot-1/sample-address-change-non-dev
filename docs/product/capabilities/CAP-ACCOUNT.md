@@ -175,15 +175,15 @@ behaviors:
   - id: CAP-ACCOUNT-B04
     description: Only the Advisor role can submit an application. The API checks the role before it validates the body, and the form shows a locked page to other roles.
     criteria:
-      - given: The user is acting as Supervising Principal or Operations
+      - given: The user is acting as Supervising Principal, Operations or Tax Operations
         when: They open /applications/new
-        then: The page shows 'Only an Advisor can start an application' with the text 'Switch to Advisor in the top bar.' and a 'Back to account opening' link. No form is shown.
+        then: The page shows 'Only an Advisor can start an application' with 'Switch to Advisor in the top bar.' and no form.
       - given: A request whose actor role is not ADVISOR
         when: POST /api/applications is called
-        then: The response is 403 FORBIDDEN with 'You need the Advisor role to submit an account application.' This happens even if the body is also invalid.
+        then: The response is 403 FORBIDDEN 'You need the Advisor role to submit an account application.' even if the body is invalid.
       - given: The user is acting as Advisor
         when: They open the Account opening list
-        then: A 'Start new application' button linking to /applications/new is shown. Other roles do not see it.
+        then: A 'Start new application' button is shown. Other roles do not see it.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -534,9 +534,9 @@ Tests: `src/domain/accountOpening.test.ts`: "requires the applicant to be at lea
 
 ### CAP-ACCOUNT-B04: Only the Advisor role can submit an application. The API checks the role before it validates the body, and the form shows a locked page to other roles.
 
-- **Given** The user is acting as Supervising Principal or Operations, **when** They open /applications/new, **then** The page shows 'Only an Advisor can start an application' with the text 'Switch to Advisor in the top bar.' and a 'Back to account opening' link. No form is shown..
-- **Given** A request whose actor role is not ADVISOR, **when** POST /api/applications is called, **then** The response is 403 FORBIDDEN with 'You need the Advisor role to submit an account application.' This happens even if the body is also invalid..
-- **Given** The user is acting as Advisor, **when** They open the Account opening list, **then** A 'Start new application' button linking to /applications/new is shown. Other roles do not see it..
+- **Given** The user is acting as Supervising Principal, Operations or Tax Operations, **when** They open /applications/new, **then** The page shows 'Only an Advisor can start an application' with 'Switch to Advisor in the top bar.' and no form..
+- **Given** A request whose actor role is not ADVISOR, **when** POST /api/applications is called, **then** The response is 403 FORBIDDEN 'You need the Advisor role to submit an account application.' even if the body is invalid..
+- **Given** The user is acting as Advisor, **when** They open the Account opening list, **then** A 'Start new application' button is shown. Other roles do not see it..
 
 Code: `src/domain/roles.ts` (`requireRole`, `ROLE_LABELS`, `DEMO_USERS`), `src/domain/accountOpening.ts` (`submitApplication`), `server/api.ts` (`createApi`, `actorSchema`), `src/pages/NewApplicationPage.tsx` (`NewApplicationPage`), `src/pages/ApplicationsPage.tsx` (`ApplicationsPage`), `src/components/PageState.tsx` (`EmptyState`)
 
