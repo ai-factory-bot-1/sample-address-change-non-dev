@@ -11,7 +11,6 @@ import { createTestApi } from './testing.ts';
 const advisor = DEMO_USERS.ADVISOR;
 const principal = DEMO_USERS.SUPERVISING_PRINCIPAL;
 const operations = DEMO_USERS.OPERATIONS;
-const requestDetails = { requester: 'Jordan Lee', receiptMethod: 'Phone', phoneVerified: false };
 const newYork = { line1: '200 Park Avenue', city: 'New York', state: 'NY', postalCode: '10166' };
 
 describe('address-change API', () => {
@@ -21,7 +20,6 @@ describe('address-change API', () => {
     const proposed = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: newYork,
-      requestDetails,
     });
     expect(proposed.status).toBe(201);
     const view = proposed.body as ClientView;
@@ -40,14 +38,7 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
-    expect((approved.body as ClientView).addressChanges[0]?.status).toBe('PENDING_TAX_APPROVAL');
-    const final = await handle('POST', '/api/address-changes/AC-2/approve', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-      taxReviewConfirmed: true,
-    });
-    expect(final.status).toBe(200);
-    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
@@ -69,7 +60,6 @@ describe('address-change API', () => {
     await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: newYork,
-      requestDetails,
     });
     const result = await handle('POST', '/api/address-changes/AC-2/approve', { actor: advisor });
     expect(result.status).toBe(403);
@@ -93,7 +83,6 @@ describe('address-change API', () => {
     await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: newYork,
-      requestDetails,
     });
     const second = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,

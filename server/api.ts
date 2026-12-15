@@ -34,21 +34,7 @@ const actorSchema = z.object({
   role: z.enum(Object.keys(ROLE_LABELS) as [Role, ...Role[]]),
 });
 
-const proposeBodySchema = z.object({
-  actor: actorSchema,
-  proposedAddress: addressSchema,
-  requestDetails: z
-    .object({
-      requester: z.string().trim().max(100),
-      receiptMethod: z.enum(['Phone', 'Signed form', 'Client portal', 'Email', '']),
-      phoneVerified: z.boolean(),
-    })
-    .optional(),
-});
-const approvalBodySchema = z.object({
-  actor: actorSchema,
-  taxReviewConfirmed: z.boolean().optional(),
-});
+const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -144,7 +130,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       run: async ([clientId], raw) => {
         const actor = readActor(raw);
         requireRole(actor, 'ADVISOR', 'propose an address change');
-        const { proposedAddress, requestDetails } = parse(proposeBodySchema, raw);
+        const { proposedAddress } = parse(proposeBodySchema, raw);
         const view = await store.mutate((db) => {
           const index = db.clients.findIndex((c) => c.id === clientId);
           const client = db.clients[index];
@@ -157,7 +143,6 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
             id: `AC-${pad(db.counters.addressChange)}`,
             actor,
             now: clock().toISOString(),
-            ...(requestDetails && { requestDetails }),
           });
           db.clients[index] = result.client;
           db.addressChanges.push(result.change);
@@ -170,7 +155,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       method: 'POST',
       pattern: /^\/api\/address-changes\/([\w-]+)\/approve$/,
       run: async ([changeId], raw) => {
-        const { actor, taxReviewConfirmed } = parse(approvalBodySchema, raw);
+        const actor = readActor(raw);
         const view = await store.mutate((db) => {
           const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
           const change = db.addressChanges[changeIndex];
@@ -181,7 +166,6 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           const result = approveAddressChange(client, change, {
             actor,
             now: clock().toISOString(),
-            ...(taxReviewConfirmed !== undefined && { taxReviewConfirmed }),
           });
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
