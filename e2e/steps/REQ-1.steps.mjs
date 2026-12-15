@@ -346,7 +346,7 @@ add(
     const history = card(c).getByRole('region', { name: 'History', exact: true });
     const items = history
       .locator('li')
-      .filter({ has: history.getByText('Approved', { exact: true }) });
+      .filter({ has: c.page.getByText('Approved', { exact: true }) });
     const texts = await items.allInnerTexts();
     const times = await items.locator('time[datetime]').count();
     c.assert(
