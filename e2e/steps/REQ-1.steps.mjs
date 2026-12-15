@@ -238,7 +238,7 @@ export default [
     patterns: ['the summary counts the change as waiting for approval'],
     run: async (ctx) => {
       const item = ctx.page.locator('dl').filter({ hasText: 'Address changes to approve' }).first();
-      const t = await item.innerText();
+      const t = await item.textContent();
       ctx.assert(/Address changes to approve\s*[\n ]*[1-9]/.test(t), 'summary: ' + t);
     },
   },
@@ -617,6 +617,10 @@ export default [
     run: async (ctx) => {
       await actAs(ctx, 'Advisor');
       const p = ctx.page;
+      await p
+        .getByLabel('Street address', { exact: true })
+        .waitFor({ timeout: 5000 })
+        .catch(() => {});
       ctx.formOpen = await p.getByLabel('Street address', { exact: true }).count();
       await p.getByLabel('Street address', { exact: true }).fill(FL.line1);
       await p.getByLabel('City', { exact: true }).fill(FL.city);

@@ -181,11 +181,18 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       pattern: /^\/api\/address-changes\/([\w-]+)\/refuse$/,
       run: async ([changeId], raw) => {
         const actor = readActor(raw);
-        const { reason } = parse(z.object({ reason: refusalReasonSchema }), raw);
+        requireRole(actor, 'TAX_OPERATIONS', 'refuse an address change');
         const view = await store.mutate((db) => {
           const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
           const change = db.addressChanges[changeIndex];
           if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          if (change.status !== 'PENDING_TAX_OPERATIONS_APPROVAL') {
+            throw new DomainError(
+              'CONFLICT',
+              'This address change is not waiting for Tax Operations.',
+            );
+          }
+          const { reason } = parse(z.object({ reason: refusalReasonSchema }), raw);
           db.addressChanges[changeIndex] = refuseAddressChange(change, {
             actor,
             now: clock().toISOString(),
