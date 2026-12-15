@@ -201,9 +201,9 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state needs Supervising Principal approval.'
+    ? 'A move to another state needs Supervising Principal approval followed by Tax Operations approval.'
     : changesState(current, address)
-      ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
+      ? `Moves from ${current.state} to ${address.state}. This change needs Supervising Principal approval followed by Tax Operations approval before it takes effect.`
       : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
 
   return (
@@ -255,16 +255,31 @@ function approverLabel(change: AddressChange): string {
  */
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
-  const approval = change.history.filter((event) => event.action === 'Approved').at(-1);
+  const approvals = change.history.filter((event) => event.action === 'Approved');
   const last = change.history[change.history.length - 1];
   const steps: Step[] = [
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
+    const principalWaiting = change.status === 'PENDING_PRINCIPAL_APPROVAL';
+    const taxWaiting = change.status === 'PENDING_TAX_APPROVAL';
     steps.push({
-      label: 'Principal approval',
-      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
-      state: waiting ? 'current' : 'done',
+      label: 'Supervising Principal approval',
+      caption: principalWaiting
+        ? canApprove
+          ? 'Needs you'
+          : 'Waiting for Supervising Principal'
+        : approvals[0]?.actor,
+      state: principalWaiting ? 'current' : 'done',
+    });
+    steps.push({
+      label: 'Tax Operations approval',
+      caption: taxWaiting
+        ? canApprove
+          ? 'Needs you'
+          : 'Waiting for Tax Operations'
+        : approvals[1]?.actor,
+      state: principalWaiting ? 'upcoming' : taxWaiting ? 'current' : 'done',
     });
   }
   steps.push({
@@ -352,6 +367,7 @@ function AddressChangeCard({
         {change.flaggedDocuments.length > 0 && (
           <div className="docs">
             <p className="label">Tax documents that may be affected</p>
+            {waiting && <p>Next: {approverLabel(change)} approval</p>}
             <ul className="doc-list">
               {change.flaggedDocuments.map((doc) => (
                 <li key={doc}>
@@ -369,8 +385,14 @@ function AddressChangeCard({
           {canApprove ? (
             <div className="approval-ask">
               <div>
-                <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">The new address takes effect as soon as you approve.</p>
+                <p className="approval-title">
+                  Approve this change? {approverLabel(change)} approval required.
+                </p>
+                <p className="body-sm">
+                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'Tax Operations must approve next; the current address stays effective.'
+                    : 'The new address takes effect as soon as you approve.'}
+                </p>
               </div>
               <button
                 className="btn btn-primary"
@@ -385,7 +407,11 @@ function AddressChangeCard({
             </div>
           ) : (
             <Locked>
-              Waiting for a {approverLabel(change)}. Switch role in the top bar to approve.
+              {approverRole(change) === actor.role ? (
+                'The first reviewer cannot also give final approval.'
+              ) : (
+                <>Waiting for {approverLabel(change)}. Switch role in the top bar to approve.</>
+              )}
             </Locked>
           )}
         </div>
