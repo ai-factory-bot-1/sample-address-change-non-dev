@@ -4,7 +4,7 @@ import type { ClientView } from '../api/contract.ts';
 import { useResource } from '../api/useResource.ts';
 import { AddressFields, EMPTY_ADDRESS } from '../components/AddressFields.tsx';
 import { Avatar } from '../components/Avatar.tsx';
-import { Checkbox, Field, Select, describedBy, useFocusFirstError } from '../components/Field.tsx';
+import { useFocusFirstError } from '../components/Field.tsx';
 import { History } from '../components/History.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -21,13 +21,7 @@ import {
   isPending,
 } from '../domain/address.ts';
 import { ROLE_LABELS } from '../domain/roles.ts';
-import type {
-  Address,
-  AddressChange,
-  FieldErrors,
-  Requester,
-  RequestChannel,
-} from '../domain/types.ts';
+import type { Address, AddressChange, FieldErrors } from '../domain/types.ts';
 import { formatDate, formatDateTime } from '../format.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
@@ -154,8 +148,6 @@ function AddressChangeForm({
 }) {
   const { actor } = useSession();
   const [address, setAddress] = useState<Address>(EMPTY_ADDRESS);
-  const [requester, setRequester] = useState<Requester | ''>('');
-  const [requestChannel, setRequestChannel] = useState<RequestChannel | ''>('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -189,13 +181,7 @@ function AddressChangeForm({
     setErrors({});
     setError(undefined);
     try {
-      const view = await api.proposeAddressChange(
-        clientId,
-        actor,
-        address,
-        requester || undefined,
-        requestChannel || undefined,
-      );
+      const view = await api.proposeAddressChange(clientId, actor, address);
       const latest = view.addressChanges[0];
       setAddress(EMPTY_ADDRESS);
       toast(latest?.status === 'EFFECTIVE' ? 'Address updated' : `Change ${latest?.id} submitted`);
@@ -203,7 +189,7 @@ function AddressChangeForm({
         view,
         latest?.status === 'EFFECTIVE'
           ? 'The new address is effective.'
-          : 'This change waits for Supervising Principal approval and then Tax Operations approval. The current address stays effective until then.',
+          : `The state changes, so a ${latest ? approverLabel(latest) : 'reviewer'} must approve this change. The current address stays effective until then.`,
       );
     } catch (cause) {
       if (cause instanceof ApiError) setErrors(cause.fields);
@@ -215,10 +201,10 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state needs Supervising Principal approval and then Tax Operations approval.'
+    ? 'A move to another state needs Supervising Principal approval.'
     : changesState(current, address)
-      ? `Moves from ${current.state} to ${address.state}. This change waits for Supervising Principal approval and then Tax Operations approval before it takes effect.`
-      : `Stays in ${current.state}. This change takes effect as soon as you submit and needs no approval.`;
+      ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
+      : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
 
   return (
     <section className="card" aria-label="Change mailing address">
@@ -243,36 +229,6 @@ function AddressChangeForm({
           errors={errors}
           errorPath="proposedAddress"
         />
-        {address.state && changesState(current, address) && (
-          <>
-            <Field id="requester" label="Requester" error={errors.requester}>
-              <Select
-                id="requester"
-                value={requester}
-                onChange={(event) => setRequester(event.target.value as Requester | '')}
-                {...describedBy('requester', errors.requester)}
-              >
-                <option value="">Choose a requester</option>
-                <option>Client</option>
-                <option>Advisor on the client's behalf</option>
-              </Select>
-            </Field>
-            <Field id="request-channel" label="Request channel" error={errors.requestChannel}>
-              <Select
-                id="request-channel"
-                value={requestChannel}
-                onChange={(event) => setRequestChannel(event.target.value as RequestChannel | '')}
-                {...describedBy('request-channel', errors.requestChannel)}
-              >
-                <option value="">Choose a request channel</option>
-                <option>Phone</option>
-                <option>Signed form</option>
-                <option>Client portal</option>
-                <option>Email</option>
-              </Select>
-            </Field>
-          </>
-        )}
         <p className="route-hint" aria-live="polite">
           <Icon name="info" />
           <span>{route}</span>
@@ -299,32 +255,16 @@ function approverLabel(change: AddressChange): string {
  */
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
-  const principal = change.history.find(
-    (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
-  );
-  const tax = change.history.find(
-    (event) => event.action === 'Approved' && event.role === 'TAX_OPERATIONS',
-  );
+  const approval = change.history.filter((event) => event.action === 'Approved').at(-1);
   const last = change.history[change.history.length - 1];
   const steps: Step[] = [
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
-    const principalWaiting = change.status === 'PENDING_PRINCIPAL_APPROVAL';
-    const taxWaiting = change.status === 'PENDING_TAX_APPROVAL';
     steps.push({
       label: 'Principal approval',
-      caption: principalWaiting
-        ? canApprove
-          ? 'Needs you'
-          : 'Waiting for Supervising Principal'
-        : principal?.actor,
-      state: principalWaiting ? 'current' : 'done',
-    });
-    steps.push({
-      label: 'Tax Operations approval',
-      caption: taxWaiting ? (canApprove ? 'Needs you' : 'Waiting for Tax Operations') : tax?.actor,
-      state: principalWaiting ? 'upcoming' : taxWaiting ? 'current' : 'done',
+      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
+      state: waiting ? 'current' : 'done',
     });
   }
   steps.push({
@@ -349,8 +289,6 @@ function AddressChangeCard({
   const { actor } = useSession();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [taxDocumentsReviewed, setTaxDocumentsReviewed] = useState(false);
-  const [phoneConfirmed, setPhoneConfirmed] = useState(false);
   const waiting = isPending(change);
   const canApprove = canApproveAddressChange(change, actor);
   const toast = useToast();
@@ -359,12 +297,7 @@ function AddressChangeCard({
     setBusy(true);
     setError(undefined);
     try {
-      const view = await api.approveAddressChange(
-        change.id,
-        actor,
-        taxDocumentsReviewed,
-        phoneConfirmed,
-      );
+      const view = await api.approveAddressChange(change.id, actor);
       const updated = view.addressChanges.find((c) => c.id === change.id);
       toast(`Change ${change.id} approved`);
       onChanged(
@@ -400,14 +333,6 @@ function AddressChangeCard({
         <StatusBadge status={change.status} />
       </header>
 
-      {change.changesState && change.requestChannel && (
-        <p className="card-section">
-          Requester: {change.requester} · Request channel: {change.requestChannel} · Entered by:{' '}
-          {change.requestedBy}
-          {change.requestChannel === 'Email' &&
-            ' · Phone confirmation with the client is required before the change takes effect.'}
-        </p>
-      )}
       <div className="card-section">
         <Steps steps={changeSteps(change, canApprove)} />
       </div>
@@ -445,27 +370,7 @@ function AddressChangeCard({
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">
-                  {actor.role === 'TAX_OPERATIONS'
-                    ? 'The new address takes effect as soon as you approve.'
-                    : 'The change then waits for Tax Operations approval. The current address stays in effect.'}
-                </p>
-                {actor.role === 'TAX_OPERATIONS' && (
-                  <Checkbox
-                    id={`tax-reviewed-${change.id}`}
-                    label="I confirm the flagged tax documents were reviewed"
-                    checked={taxDocumentsReviewed}
-                    onChange={setTaxDocumentsReviewed}
-                  />
-                )}
-                {actor.role === 'TAX_OPERATIONS' && change.requestChannel === 'Email' && (
-                  <Checkbox
-                    id={`phone-confirmed-${change.id}`}
-                    label="I confirm the client was reached by phone to verify the request"
-                    checked={phoneConfirmed}
-                    onChange={setPhoneConfirmed}
-                  />
-                )}
+                <p className="body-sm">The new address takes effect as soon as you approve.</p>
               </div>
               <button
                 className="btn btn-primary"

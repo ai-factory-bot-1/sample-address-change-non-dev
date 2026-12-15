@@ -19,8 +19,6 @@ describe('address-change API', () => {
 
     const proposed = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
-      requester: 'Client',
-      requestChannel: 'Phone',
       proposedAddress: newYork,
     });
     expect(proposed.status).toBe(201);
@@ -40,14 +38,7 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).addressChanges[0]?.status).toBe('PENDING_TAX_APPROVAL');
-    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
-    const tax = await handle('POST', '/api/address-changes/AC-2/approve', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-      taxDocumentsReviewed: true,
-    });
-    expect(tax.status).toBe(200);
-    expect((tax.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
@@ -68,8 +59,6 @@ describe('address-change API', () => {
     const { handle } = createTestApi();
     await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
-      requester: 'Client',
-      requestChannel: 'Phone',
       proposedAddress: newYork,
     });
     const result = await handle('POST', '/api/address-changes/AC-2/approve', { actor: advisor });
@@ -93,8 +82,6 @@ describe('address-change API', () => {
     const { handle } = createTestApi();
     await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
-      requester: 'Client',
-      requestChannel: 'Phone',
       proposedAddress: newYork,
     });
     const second = await handle('POST', '/api/clients/C-1001/address-changes', {
