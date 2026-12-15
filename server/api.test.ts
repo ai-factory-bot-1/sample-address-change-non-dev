@@ -34,11 +34,51 @@ describe('address-change API', () => {
       'PENDING_PRINCIPAL_APPROVAL',
     );
 
+    for (const actor of [DEMO_USERS.TAX_OPERATIONS, { ...principal, name: 'Other principal' }]) {
+      const rejected = await handle('POST', '/api/address-changes/AC-2/approve', { actor });
+      expect(rejected.status).toBe(403);
+      expect((rejected.body as ApiErrorBody).error.message).toBeTruthy();
+      expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(view);
+    }
     const approved = await handle('POST', '/api/address-changes/AC-2/approve', {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    const first = approved.body as ClientView;
+    expect(first.addressChanges[0]?.status).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
+    const listAfter = (await handle('GET', '/api/clients')).body as ClientsResponse;
+    expect(listAfter.clients.find((c) => c.id === 'C-1001')?.pendingChangeStatus).toBe(
+      'PENDING_TAX_OPERATIONS_APPROVAL',
+    );
+    for (const actor of [
+      principal,
+      operations,
+      { ...DEMO_USERS.TAX_OPERATIONS, name: principal.name },
+    ]) {
+      expect((await handle('POST', '/api/address-changes/AC-2/approve', { actor })).status).toBe(
+        403,
+      );
+    }
+    expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(first);
+    expect(
+      (
+        await handle('POST', '/api/clients/C-1001/address-changes', {
+          actor: advisor,
+          proposedAddress: newYork,
+        })
+      ).status,
+    ).toBe(409);
+    const final = await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+    });
+    expect(final.status).toBe(200);
+    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect(
+      ((await handle('GET', '/api/clients')).body as ClientsResponse).clients.find(
+        (c) => c.id === 'C-1001',
+      )?.pendingChangeStatus,
+    ).toBeUndefined();
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
