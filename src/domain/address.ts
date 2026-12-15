@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { DEMO_USERS, requireRole } from './roles.ts';
+import { requireRole } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_OPERATIONS_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -47,14 +46,13 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverRole(change: Pick<AddressChange, 'status'>): Role | undefined {
+export function approverRole(change: AddressChange): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
 
 /** True when `actor` is the one who can approve this change now. */
 export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
-  const role = approverRole(change);
-  return role === actor.role && actor.name === DEMO_USERS[role].name;
+  return approverRole(change) === actor.role;
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */
@@ -77,8 +75,8 @@ export function changesState(current: Address, proposed: Address): boolean {
 /**
  * An advisor proposes a new mailing address for a client.
  * - Same state: the new address is effective immediately.
- * - Different state: the change waits for Principal and then Tax Operations approval,
- *   and the state tax documents are flagged for the reviewers.
+ * - Different state: the change waits for Supervising Principal approval, and the
+ *   state tax documents are flagged for the reviewer.
  */
 export function proposeAddressChange(
   client: Client,
@@ -151,18 +149,18 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval followed by Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Record the next approval; only Tax Operations makes the address effective. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
-  options: { actor: Actor; now: string; documentsReviewed?: boolean },
+  options: { actor: Actor; now: string },
 ): { client: Client; change: AddressChange } {
   const { actor, now } = options;
   const approver = approverRole(change);
@@ -170,47 +168,8 @@ export function approveAddressChange(
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
   requireRole(actor, approver, 'approve an address change');
-  if (actor.name !== DEMO_USERS[approver].name) {
-    throw new DomainError(
-      'FORBIDDEN',
-      `Only ${DEMO_USERS[approver].name} can approve as ${approver === 'TAX_OPERATIONS' ? 'Tax Operations' : 'Supervising Principal'}.`,
-    );
-  }
-  if (approver === 'TAX_OPERATIONS') {
-    const principal = change.history.find(
-      (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
-    );
-    if (!principal || principal.actor.trim().toLowerCase() === actor.name.trim().toLowerCase()) {
-      throw new DomainError(
-        'FORBIDDEN',
-        'Tax Operations must be a different person from the first approver.',
-      );
-    }
-    if (options.documentsReviewed !== true) {
-      throw new DomainError('VALIDATION', 'Confirm that the tax documents were reviewed.');
-    }
-  }
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
-  }
-  if (approver === 'SUPERVISING_PRINCIPAL') {
-    return {
-      client,
-      change: {
-        ...change,
-        status: 'PENDING_TAX_OPERATIONS_APPROVAL',
-        history: [
-          ...change.history,
-          {
-            at: now,
-            actor: actor.name,
-            role: actor.role,
-            action: 'Approved',
-            detail: 'Supervising Principal approved the change. Waiting for Tax Operations.',
-          },
-        ],
-      },
-    };
   }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
@@ -224,7 +183,7 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Tax Operations approved the change after reviewing the tax documents.',
+          detail: 'Supervising Principal approved the change.',
         },
         {
           at: now,
