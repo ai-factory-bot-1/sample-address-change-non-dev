@@ -75,7 +75,7 @@ export function ClientsPage() {
                     ? 'Nothing is waiting'
                     : approver
                       ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                      : 'With the approvers',
                 needsPerson: true,
               },
               {

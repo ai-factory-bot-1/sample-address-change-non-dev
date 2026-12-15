@@ -17,6 +17,7 @@ import {
   approveAddressChange,
   isPending,
   proposeAddressChange,
+  refuseAddressChange,
 } from '../src/domain/address.ts';
 import { DomainError } from '../src/domain/errors.ts';
 import { requireRole, ROLE_LABELS } from '../src/domain/roles.ts';
@@ -168,6 +169,31 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
             now: clock().toISOString(),
           });
           db.clients[clientIndex] = result.client;
+          db.addressChanges[changeIndex] = result.change;
+          return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/refuse$/,
+      run: async ([changeId], raw) => {
+        const actor = readActor(raw);
+        requireRole(actor, 'TAX_OPERATIONS', 'refuse an address change');
+        const reason = (raw as { reason?: unknown }).reason;
+        const view = await store.mutate((db) => {
+          const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
+          const change = db.addressChanges[changeIndex];
+          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          const clientIndex = db.clients.findIndex((c) => c.id === change.clientId);
+          const client = db.clients[clientIndex];
+          if (!client) throw new DomainError('NOT_FOUND', 'Client not found.');
+          const result = refuseAddressChange(client, change, {
+            actor,
+            now: clock().toISOString(),
+            reason: typeof reason === 'string' ? reason : '',
+          });
           db.addressChanges[changeIndex] = result.change;
           return clientView(db, client.id);
         });

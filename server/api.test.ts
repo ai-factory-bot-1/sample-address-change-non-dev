@@ -38,7 +38,44 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    expect((approved.body as ClientView).addressChanges[0]?.status).toBe(
+      'PENDING_TAX_OPERATIONS_APPROVAL',
+    );
+
+    const taxOps = DEMO_USERS.TAX_OPERATIONS;
+    const url = '/api/address-changes/AC-2/approve';
+    expect((await handle('POST', url, { actor: principal })).status).toBe(403);
+    const done = await handle('POST', url, { actor: taxOps });
+    expect(done.status).toBe(200);
+    expect((done.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((await handle('POST', url, { actor: taxOps })).status).toBe(409);
+  });
+
+  it('lets Tax Operations refuse with a reason and keeps the address', async () => {
+    const { handle } = createTestApi();
+    const taxOps = DEMO_USERS.TAX_OPERATIONS;
+    await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
+    const url = '/api/address-changes/AC-2/refuse';
+    expect((await handle('POST', url, { actor: principal, reason: 'x' })).status).toBe(403);
+    expect((await handle('POST', url, { actor: taxOps, reason: '' })).status).toBe(400);
+    expect((await handle('POST', url, { actor: taxOps, reason: 'a'.repeat(201) })).status).toBe(
+      400,
+    );
+    const refused = await handle('POST', url, { actor: taxOps, reason: 'Wrong form' });
+    expect(refused.status).toBe(200);
+    const view = refused.body as ClientView;
+    expect(view.client.effectiveAddress.state).toBe('NJ');
+    expect(view.addressChanges[0]?.status).toBe('REFUSED');
+    const again = await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    expect(again.status).toBe(201);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
