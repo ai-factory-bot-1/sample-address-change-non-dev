@@ -38,7 +38,22 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    const listAfter = (await handle('GET', '/api/clients')).body as ClientsResponse;
+    expect(listAfter.clients.find((c) => c.id === 'C-1001')?.pendingChangeStatus).toBe(
+      'PENDING_TAX_APPROVAL',
+    );
+    const denied = await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+    });
+    expect(denied.status).toBe(400);
+    expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(approved.body);
+    const completed = await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+      documentsReviewed: true,
+    });
+    expect(completed.status).toBe(200);
+    expect((completed.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
