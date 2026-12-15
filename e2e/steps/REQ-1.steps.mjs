@@ -197,8 +197,11 @@ add('The history shows the address change request', async (c) =>
   has(c, await text(history(c)), 'address change requested'),
 );
 add('The change card has no approval step or flagged documents', async (c) => {
-  const t = await text(card(c));
-  c.assert(!t.includes('approval') && !t.includes('tax documents'), 'No approval or documents');
+  const labels = await progress(c).locator('.step-label').allTextContents();
+  c.assert(
+    labels.join('|') === 'Requested|In effect' && (await card(c).locator('.docs').count()) === 0,
+    'No approval step or flagged documents',
+  );
 });
 add('The address change form is locked', async (c) => {
   const f = c.page.getByRole('region', { name: 'Change mailing address', exact: true });
