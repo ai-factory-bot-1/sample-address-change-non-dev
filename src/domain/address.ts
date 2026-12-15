@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
+import { requireRole, ROLE_LABELS } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,11 +38,12 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
 export function isPending(change: AddressChange): boolean {
-  return change.status !== 'EFFECTIVE';
+  return change.status === 'PENDING_PRINCIPAL_APPROVAL' || change.status === 'PENDING_TAX_APPROVAL';
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
@@ -149,14 +150,17 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approval required.`,
         },
       ],
     },
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/**
+ * Approval of a pending state change. The Supervising Principal approves first and the
+ * change then waits for Tax Operations, whose approval makes the new address effective.
+ */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -171,6 +175,27 @@ export function approveAddressChange(
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
+  const approved = {
+    at: now,
+    actor: actor.name,
+    role: actor.role,
+    action: 'Approved',
+    detail: `${ROLE_LABELS[actor.role]} approved the change.`,
+  };
+  if (change.status === 'PENDING_PRINCIPAL_APPROVAL') {
+    return {
+      client,
+      change: {
+        ...change,
+        status: 'PENDING_TAX_APPROVAL',
+        history: [...change.history, approved],
+      },
+    };
+  }
+  const first = change.history.find((e) => e.action === 'Approved');
+  if (first && first.actor === actor.name) {
+    throw new DomainError('FORBIDDEN', 'A different person must give the second approval.');
+  }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
@@ -178,13 +203,7 @@ export function approveAddressChange(
       status: 'EFFECTIVE',
       history: [
         ...change.history,
-        {
-          at: now,
-          actor: actor.name,
-          role: actor.role,
-          action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
-        },
+        approved,
         {
           at: now,
           actor: 'System',
@@ -194,5 +213,33 @@ export function approveAddressChange(
         },
       ],
     },
+  };
+}
+
+/** Tax Operations refuses a change waiting for them. The address never takes effect. */
+export function refuseAddressChange(
+  change: AddressChange,
+  reasonInput: unknown,
+  options: { actor: Actor; now: string },
+): AddressChange {
+  const { actor, now } = options;
+  if (change.status !== 'PENDING_TAX_APPROVAL') {
+    throw new DomainError('CONFLICT', 'This address change is not waiting for Tax Operations.');
+  }
+  requireRole(actor, 'TAX_OPERATIONS', 'refuse an address change');
+  const reason = typeof reasonInput === 'string' ? reasonInput.trim() : '';
+  if (!reason || reason.length > 200) {
+    throw new DomainError('VALIDATION', 'Check the highlighted fields.', {
+      reason: reason ? 'Use 200 characters or fewer' : 'Enter a reason for refusing',
+    });
+  }
+  return {
+    ...change,
+    status: 'REFUSED',
+    refusalReason: reason,
+    history: [
+      ...change.history,
+      { at: now, actor: actor.name, role: actor.role, action: 'Refused', detail: reason },
+    ],
   };
 }
