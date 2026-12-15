@@ -135,11 +135,11 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           const index = db.clients.findIndex((c) => c.id === clientId);
           const client = db.clients[index];
           if (!client) throw new DomainError('NOT_FOUND', 'Client not found.');
-          const hasPending = db.addressChanges.some(
+          const hasPending = db.addressChanges.find(
             (c) => c.clientId === client.id && isPending(c),
           );
           db.counters.addressChange += 1;
-          const result = proposeAddressChange(client, proposedAddress, hasPending, {
+          const result = proposeAddressChange(client, proposedAddress, hasPending ?? false, {
             id: `AC-${pad(db.counters.addressChange)}`,
             actor,
             now: clock().toISOString(),
