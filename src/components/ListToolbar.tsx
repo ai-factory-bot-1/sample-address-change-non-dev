@@ -26,6 +26,7 @@ export function ListToolbar({
   onOnlyWaiting,
   summary,
   searchRef,
+  taxFilter,
 }: {
   /** Accessible name of the search box. Keep it clear of the form labels (City, State, …). */
   searchLabel: string;
@@ -38,6 +39,7 @@ export function ListToolbar({
   onOnlyWaiting: (next: boolean) => void;
   summary: string;
   searchRef?: RefObject<HTMLInputElement | null>;
+  taxFilter?: { active: boolean; onSelect: () => void };
 }) {
   const localSearchRef = useRef<HTMLInputElement>(null);
   const inputRef = searchRef ?? localSearchRef;
@@ -73,7 +75,7 @@ export function ListToolbar({
         <button
           type="button"
           className="segment"
-          aria-pressed={!onlyWaiting}
+          aria-pressed={!onlyWaiting && !taxFilter?.active}
           onClick={() => onOnlyWaiting(false)}
         >
           All
@@ -92,6 +94,16 @@ export function ListToolbar({
             </>
           )}
         </button>
+        {taxFilter && (
+          <button
+            type="button"
+            className="segment"
+            aria-pressed={taxFilter.active}
+            onClick={taxFilter.onSelect}
+          >
+            Awaiting Tax Operations
+          </button>
+        )}
       </div>
       <span className="grow" />
       <span className="toolbar-count" aria-live="polite">
