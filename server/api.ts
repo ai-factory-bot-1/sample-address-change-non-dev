@@ -36,6 +36,10 @@ const actorSchema = z.object({
 
 const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
 const actorBodySchema = z.object({ actor: actorSchema });
+const approveAddressBodySchema = z.object({
+  actor: actorSchema,
+  taxReviewConfirmed: z.boolean().optional(),
+});
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body);
@@ -155,7 +159,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       method: 'POST',
       pattern: /^\/api\/address-changes\/([\w-]+)\/approve$/,
       run: async ([changeId], raw) => {
-        const actor = readActor(raw);
+        const { actor, taxReviewConfirmed } = parse(approveAddressBodySchema, raw);
         const view = await store.mutate((db) => {
           const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
           const change = db.addressChanges[changeIndex];
@@ -165,6 +169,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           if (!client) throw new DomainError('NOT_FOUND', 'Client not found.');
           const result = approveAddressChange(client, change, {
             actor,
+            taxReviewConfirmed,
             now: clock().toISOString(),
           });
           db.clients[clientIndex] = result.client;
