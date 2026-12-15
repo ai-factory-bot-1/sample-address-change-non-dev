@@ -47,13 +47,39 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverRole(change: AddressChange): Role | undefined {
+export function approverRole(change: Pick<AddressChange, 'status'>): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
 
 /** True when `actor` is the one who can approve this change now. */
-export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
+export function canApproveAddressChange(
+  change: Pick<AddressChange, 'status'>,
+  actor: Actor,
+): boolean {
   return approverRole(change) === actor.role;
+}
+
+/** True when `actor` can refuse this change now (only Tax Operations, at its step). */
+export function canRefuseAddressChange(change: AddressChange, actor: Actor): boolean {
+  return change.status === 'PENDING_TAX_OPERATIONS_APPROVAL' && actor.role === 'TAX_OPERATIONS';
+}
+
+/** True when the change waits for Tax Operations. */
+export function isWaitingForTaxOperations(change: { status?: AddressChangeStatus }): boolean {
+  return change.status === 'PENDING_TAX_OPERATIONS_APPROVAL';
+}
+
+/** The reason given when a change was refused, if any. */
+export function refusalReason(change: AddressChange): string | undefined {
+  if (change.status !== 'REFUSED') return undefined;
+  return [...change.history].reverse().find((e) => e.action === 'Refused')?.detail;
+}
+
+/** The role name with its article, e.g. "a Supervising Principal". */
+export function approverLabel(change: AddressChange): string {
+  const role = approverRole(change);
+  if (!role) return 'a reviewer';
+  return (role === 'SUPERVISING_PRINCIPAL' ? 'a ' : '') + ROLE_LABELS[role];
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */

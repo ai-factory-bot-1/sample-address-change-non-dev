@@ -14,13 +14,14 @@ import { Steps, type Step } from '../components/Steps.tsx';
 import { useToast } from '../components/Toast.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import {
-  approverRole,
+  approverLabel,
+  canRefuseAddressChange,
+  refusalReason,
   canApproveAddressChange,
   changesState,
   formatAddress,
   isPending,
 } from '../domain/address.ts';
-import { ROLE_LABELS } from '../domain/roles.ts';
 import type { Address, AddressChange, FieldErrors } from '../domain/types.ts';
 import { formatDate, formatDateTime } from '../format.ts';
 import { Link } from '../router.tsx';
@@ -247,10 +248,6 @@ function AddressChangeForm({
 }
 
 /** The name of the role that must approve this change next. */
-function approverLabel(change: AddressChange): string {
-  const role = approverRole(change);
-  return role ? (role === 'SUPERVISING_PRINCIPAL' ? 'a ' : '') + ROLE_LABELS[role] : 'a reviewer';
-}
 
 /**
  * The steps an address change goes through. A same-state change has no approval step.
@@ -317,8 +314,8 @@ function AddressChangeCard({
   const canApprove = canApproveAddressChange(change, actor);
   const [reason, setReason] = useState('');
   const toast = useToast();
-  const canRefuse =
-    change.status === 'PENDING_TAX_OPERATIONS_APPROVAL' && actor.role === 'TAX_OPERATIONS';
+  const canRefuse = canRefuseAddressChange(change, actor);
+  const refusedReason = refusalReason(change);
 
   const refuse = async () => {
     setBusy(true);
@@ -411,7 +408,11 @@ function AddressChangeCard({
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">The new address takes effect as soon as you approve.</p>
+                <p className="body-sm">
+                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'Your approval passes the change to Tax Operations.'
+                    : 'The new address takes effect as soon as you approve.'}
+                </p>
               </div>
               <button
                 className="btn btn-primary"
@@ -448,6 +449,13 @@ function AddressChangeCard({
               Waiting for {approverLabel(change)}. Switch role in the top bar to approve.
             </Locked>
           )}
+        </div>
+      )}
+
+      {refusedReason && (
+        <div className="card-section">
+          <p className="label">Reason for refusal</p>
+          <p className="body-sm">{refusedReason}</p>
         </div>
       )}
 

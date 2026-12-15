@@ -10,7 +10,11 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { formatAddress } from '../domain/address.ts';
+import {
+  canApproveAddressChange,
+  formatAddress,
+  isWaitingForTaxOperations,
+} from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -25,13 +29,13 @@ export function ClientsPage() {
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
   const approver = clients.some(
     (c) =>
-      (c.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL' &&
-        actor.role === 'SUPERVISING_PRINCIPAL') ||
-      (c.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL' &&
-        actor.role === 'TAX_OPERATIONS'),
+      c.pendingChangeStatus && canApproveAddressChange({ status: c.pendingChangeStatus }, actor),
   );
-  const taxOpsWaiting = clients.some(
-    (c) => c.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL',
+  const taxOpsWaiting = clients.some((c) =>
+    isWaitingForTaxOperations({ status: c.pendingChangeStatus }),
+  );
+  const principalWaiting = clients.some(
+    (c) => c.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL',
   );
 
   // The search and the "To approve" switch only narrow the rows already loaded.
@@ -84,9 +88,11 @@ export function ClientsPage() {
                     ? 'Nothing is waiting'
                     : approver
                       ? 'Waiting for you'
-                      : taxOpsWaiting
-                        ? 'Waiting for Tax Operations'
-                        : 'With the Supervising Principal',
+                      : principalWaiting && taxOpsWaiting
+                        ? 'Waiting for the Supervising Principal and Tax Operations'
+                        : taxOpsWaiting
+                          ? 'Waiting for Tax Operations'
+                          : 'With the Supervising Principal',
                 needsPerson: true,
               },
               {
