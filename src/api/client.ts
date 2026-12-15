@@ -43,10 +43,24 @@ const id = encodeURIComponent;
 export const api = {
   listClients: () => request<ClientsResponse>('/api/clients'),
   getClient: (clientId: string) => request<ClientView>(`/api/clients/${id(clientId)}`),
-  proposeAddressChange: (clientId: string, actor: Actor, proposedAddress: Address) =>
-    request<ClientView>(`/api/clients/${id(clientId)}/address-changes`, { actor, proposedAddress }),
-  approveAddressChange: (changeId: string, actor: Actor) =>
-    request<ClientView>(`/api/address-changes/${id(changeId)}/approve`, { actor }),
+  proposeAddressChange: (
+    clientId: string,
+    actor: Actor,
+    proposedAddress: Address,
+    requestChannel?: string,
+    phoneVerified?: boolean,
+  ) =>
+    request<ClientView>(`/api/clients/${id(clientId)}/address-changes`, {
+      actor,
+      proposedAddress,
+      requestChannel,
+      phoneVerified,
+    }),
+  approveAddressChange: (changeId: string, actor: Actor, documentsReviewed = false) =>
+    request<ClientView>(`/api/address-changes/${id(changeId)}/approve`, {
+      actor,
+      documentsReviewed,
+    }),
 
   listApplications: () => request<ApplicationsResponse>('/api/applications'),
   getApplication: (applicationId: string) =>

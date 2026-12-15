@@ -34,11 +34,22 @@ describe('client address change', () => {
     expect(await screen.findByText(/Supervising Principal must approve/)).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent('Princeton, NJ 08542');
     const card = screen.getByRole('article', { name: 'Address change AC-2' });
-    expect(within(card).getByText('Awaiting approval')).toBeInTheDocument();
+    expect(within(card).getAllByText('Waiting for Supervising Principal').length).toBeGreaterThan(
+      0,
+    );
     expect(within(card).getByText('State tax residency certification')).toBeInTheDocument();
 
     await actAs('Supervising Principal');
-    await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
+    await user.click(
+      within(card).getByRole('button', { name: 'Approve address change as Supervising Principal' }),
+    );
+    expect(await screen.findByText(/change now waits for a Tax Operations/)).toBeInTheDocument();
+    expect(screen.getByTestId('effective-address')).toHaveTextContent('Princeton, NJ 08542');
+    await actAs('Tax Operations');
+    await user.click(within(card).getByLabelText('I confirm that I reviewed the tax documents'));
+    await user.click(
+      within(card).getByRole('button', { name: 'Approve address change as Tax Operations' }),
+    );
 
     expect(await screen.findByText('Approved. The new address is effective.')).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent(

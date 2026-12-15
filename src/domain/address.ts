@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
+import { DEMO_USERS, requireRole } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -11,7 +11,7 @@ export const US_STATES = [
   'WV', 'WI', 'WY',
 ] as const;
 
-/** Documents flagged for the Supervising Principal when a client moves to another state. */
+/** Documents flagged for review when a client moves to another state. */
 export const STATE_CHANGE_DOCUMENTS = [
   'State tax residency certification',
   'State withholding election form',
@@ -38,6 +38,7 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_OPERATIONS_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -52,7 +53,7 @@ export function approverRole(change: AddressChange): Role | undefined {
 
 /** True when `actor` is the one who can approve this change now. */
 export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
-  return approverRole(change) === actor.role;
+  return approverRole(change) === actor.role && actor.name === DEMO_USERS[actor.role].name;
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */
@@ -82,7 +83,13 @@ export function proposeAddressChange(
   client: Client,
   proposedAddress: Address,
   hasPendingChange: boolean,
-  options: { id: string; actor: Actor; now: string },
+  options: {
+    id: string;
+    actor: Actor;
+    now: string;
+    requestChannel?: string;
+    phoneVerified?: boolean;
+  },
 ): { client: Client; change: AddressChange } {
   const { id, actor, now } = options;
   requireRole(actor, 'ADVISOR', 'propose an address change');
@@ -102,7 +109,7 @@ export function proposeAddressChange(
     actor: actor.name,
     role: actor.role,
     action: 'Address change requested',
-    detail: `${formatAddress(client.effectiveAddress)} → ${formatAddress(proposedAddress)}`,
+    detail: `${formatAddress(client.effectiveAddress)} → ${formatAddress(proposedAddress)}${options.requestChannel ? `. Received by ${options.requestChannel}${options.phoneVerified ? '; verified by phone' : ''}.` : ''}`,
   };
   const base = {
     id,
@@ -111,6 +118,8 @@ export function proposeAddressChange(
     proposedAddress,
     requestedBy: actor.name,
     requestedAt: now,
+    ...(options.requestChannel && { requestChannel: options.requestChannel }),
+    ...(options.phoneVerified !== undefined && { phoneVerified: options.phoneVerified }),
   };
 
   if (!stateChange) {
@@ -149,18 +158,18 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approval required.`,
         },
       ],
     },
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/** Record the next approval; only Tax Operations makes the new address effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
-  options: { actor: Actor; now: string },
+  options: { actor: Actor; now: string; documentsReviewed?: boolean },
 ): { client: Client; change: AddressChange } {
   const { actor, now } = options;
   const approver = approverRole(change);
@@ -168,9 +177,49 @@ export function approveAddressChange(
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
   requireRole(actor, approver, 'approve an address change');
+  if (actor.name !== DEMO_USERS[approver].name) {
+    throw new DomainError(
+      'FORBIDDEN',
+      `Only the named demo ${approver === 'TAX_OPERATIONS' ? 'Tax Operations reviewer' : 'Supervising Principal'} can approve this change.`,
+    );
+  }
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
+  if (approver === 'SUPERVISING_PRINCIPAL') {
+    return {
+      client,
+      change: {
+        ...change,
+        status: 'PENDING_TAX_OPERATIONS_APPROVAL',
+        history: [
+          ...change.history,
+          {
+            at: now,
+            actor: actor.name,
+            role: actor.role,
+            action: 'Principal approved',
+            detail: 'Supervising Principal approved the change. Waiting for Tax Operations.',
+          },
+        ],
+      },
+    };
+  }
+  const principal = change.history.find((event) => event.action === 'Principal approved');
+  if (!principal)
+    throw new DomainError('CONFLICT', 'Supervising Principal approval is required first.');
+  if (principal.actor === actor.name)
+    throw new DomainError(
+      'FORBIDDEN',
+      'Tax Operations must be a different person from the Supervising Principal.',
+    );
+  if (options.documentsReviewed !== true)
+    throw new DomainError('VALIDATION', 'Confirm that you reviewed the tax documents.');
+  if (change.requestChannel?.toLowerCase() === 'email' && !change.phoneVerified)
+    throw new DomainError(
+      'VALIDATION',
+      'Phone verification is required for an email-only request.',
+    );
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
@@ -182,8 +231,8 @@ export function approveAddressChange(
           at: now,
           actor: actor.name,
           role: actor.role,
-          action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
+          action: 'Tax Operations approved',
+          detail: 'Tax documents reviewed and confirmed.',
         },
         {
           at: now,
