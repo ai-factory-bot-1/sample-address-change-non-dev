@@ -15,6 +15,7 @@ import {
 import {
   addressSchema,
   approveAddressChange,
+  confirmAddressChangeByPhone,
   isPending,
   proposeAddressChange,
 } from '../src/domain/address.ts';
@@ -34,7 +35,17 @@ const actorSchema = z.object({
   role: z.enum(Object.keys(ROLE_LABELS) as [Role, ...Role[]]),
 });
 
-const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
+const proposeBodySchema = z.object({
+  actor: actorSchema,
+  proposedAddress: addressSchema,
+  source: z
+    .object({
+      requestedBy: z.string().trim().min(1).max(80),
+      channel: z.enum(['phone', 'signed form', 'client portal', 'email']),
+      enteredBy: z.string().trim().min(1).max(80),
+    })
+    .optional(),
+});
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -71,7 +82,7 @@ function errorResponse(error: unknown): ApiResponse {
     };
     return { status: STATUS[error.code], body };
   }
-  console.error(error);
+  console.error('Unexpected API error');
   return {
     status: 500,
     body: { error: { code: 'INTERNAL', message: 'Something went wrong. Try again.' } },
@@ -130,7 +141,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       run: async ([clientId], raw) => {
         const actor = readActor(raw);
         requireRole(actor, 'ADVISOR', 'propose an address change');
-        const { proposedAddress } = parse(proposeBodySchema, raw);
+        const { proposedAddress, source } = parse(proposeBodySchema, raw);
         const view = await store.mutate((db) => {
           const index = db.clients.findIndex((c) => c.id === clientId);
           const client = db.clients[index];
@@ -143,6 +154,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
             id: `AC-${pad(db.counters.addressChange)}`,
             actor,
             now: clock().toISOString(),
+            ...(source && { source }),
           });
           db.clients[index] = result.client;
           db.addressChanges.push(result.change);
@@ -169,6 +181,29 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           });
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
+          return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/confirm-phone$/,
+      run: async ([id], raw) => {
+        const actor = readActor(raw);
+        const view = await store.mutate((db) => {
+          const index = db.addressChanges.findIndex((c) => c.id === id);
+          const change = db.addressChanges[index];
+          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          const clientIndex = db.clients.findIndex((c) => c.id === change.clientId);
+          const client = db.clients[clientIndex];
+          if (!client) throw new DomainError('NOT_FOUND', 'Client not found.');
+          const result = confirmAddressChangeByPhone(client, change, {
+            actor,
+            now: clock().toISOString(),
+          });
+          db.clients[clientIndex] = result.client;
+          db.addressChanges[index] = result.change;
           return clientView(db, client.id);
         });
         return { status: 200, body: view };

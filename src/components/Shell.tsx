@@ -105,7 +105,9 @@ export function Shell({
           <span className="wordmark">synpulse</span>
           <span className="brand-rule" aria-hidden="true" />
           <span className="product">Advisor Workstation</span>
-          <span className="env-chip">Sample data</span>
+          <span className="env-chip">
+            Sample data · Fixed demo identity, not a verified sign-in
+          </span>
         </div>
         <button
           ref={searchButton}

@@ -1,7 +1,7 @@
 // Data model shared by the UI (src/) and the API (server/).
 
 /** Who is using the app. The demo has no login: the role is picked in the top bar. */
-export type Role = 'ADVISOR' | 'SUPERVISING_PRINCIPAL' | 'OPERATIONS';
+export type Role = 'ADVISOR' | 'SUPERVISING_PRINCIPAL' | 'OPERATIONS' | 'TAX_OPERATIONS';
 
 export interface Actor {
   name: string;
@@ -40,7 +40,17 @@ export interface Client {
   openedAt: string;
 }
 
-export type AddressChangeStatus = 'PENDING_PRINCIPAL_APPROVAL' | 'EFFECTIVE';
+export type AddressChangeStatus =
+  | 'PENDING_PRINCIPAL_APPROVAL'
+  | 'PENDING_TAX_APPROVAL'
+  | 'PENDING_PHONE_CONFIRMATION'
+  | 'EFFECTIVE';
+
+export interface RequestSource {
+  requestedBy: string;
+  channel: 'phone' | 'signed form' | 'client portal' | 'email';
+  enteredBy: string;
+}
 
 export interface AddressChange {
   id: string;
@@ -54,6 +64,8 @@ export interface AddressChange {
   status: AddressChangeStatus;
   requestedBy: string;
   requestedAt: string;
+  source?: RequestSource;
+  phoneConfirmedAt?: string;
   history: AuditEvent[];
 }
 

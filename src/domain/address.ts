@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
-import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
+import { DEMO_USERS, requireRole, ROLE_LABELS } from './roles.ts';
+import type {
+  Actor,
+  Address,
+  AddressChange,
+  AddressChangeStatus,
+  Client,
+  RequestSource,
+  Role,
+} from './types.ts';
 
 // prettier-ignore
 export const US_STATES = [
@@ -11,7 +19,7 @@ export const US_STATES = [
   'WV', 'WI', 'WY',
 ] as const;
 
-/** Documents flagged for the Supervising Principal when a client moves to another state. */
+/** Documents flagged for both reviewers when a client moves to another state. */
 export const STATE_CHANGE_DOCUMENTS = [
   'State tax residency certification',
   'State withholding election form',
@@ -38,6 +46,7 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -46,13 +55,14 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverRole(change: AddressChange): Role | undefined {
+export function approverRole(change: Pick<AddressChange, 'status'>): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
 
 /** True when `actor` is the one who can approve this change now. */
 export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
-  return approverRole(change) === actor.role;
+  const role = approverRole(change);
+  return role === actor.role && actor.name === DEMO_USERS[actor.role].name;
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */
@@ -82,7 +92,7 @@ export function proposeAddressChange(
   client: Client,
   proposedAddress: Address,
   hasPendingChange: boolean,
-  options: { id: string; actor: Actor; now: string },
+  options: { id: string; actor: Actor; now: string; source?: RequestSource },
 ): { client: Client; change: AddressChange } {
   const { id, actor, now } = options;
   requireRole(actor, 'ADVISOR', 'propose an address change');
@@ -140,6 +150,11 @@ export function proposeAddressChange(
     change: {
       ...base,
       changesState: true,
+      source: options.source ?? {
+        requestedBy: actor.name,
+        channel: 'phone',
+        enteredBy: actor.name,
+      },
       flaggedDocuments: [...STATE_CHANGE_DOCUMENTS],
       status: 'PENDING_PRINCIPAL_APPROVAL',
       history: [
@@ -149,14 +164,14 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval followed by Tax Operations approval required.`,
         },
       ],
     },
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/** Record the next approval, applying the address only when all requirements are met. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -168,14 +183,26 @@ export function approveAddressChange(
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
   requireRole(actor, approver, 'approve an address change');
+  if (actor.name !== DEMO_USERS[approver].name)
+    throw new DomainError(
+      'FORBIDDEN',
+      `Only the named ${ROLE_LABELS[approver]} demo reviewer can approve this step.`,
+    );
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
+  const status =
+    approver === 'SUPERVISING_PRINCIPAL'
+      ? 'PENDING_TAX_APPROVAL'
+      : change.source?.channel === 'email' && !change.phoneConfirmedAt
+        ? 'PENDING_PHONE_CONFIRMATION'
+        : 'EFFECTIVE';
   return {
-    client: { ...client, effectiveAddress: change.proposedAddress },
+    client:
+      status === 'EFFECTIVE' ? { ...client, effectiveAddress: change.proposedAddress } : client,
     change: {
       ...change,
-      status: 'EFFECTIVE',
+      status,
       history: [
         ...change.history,
         {
@@ -183,15 +210,59 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
+          detail: `${ROLE_LABELS[approver]} approved the change.`,
         },
+        ...(status === 'EFFECTIVE'
+          ? [
+              {
+                at: now,
+                actor: 'System',
+                role: 'SYSTEM' as const,
+                action: 'Address effective',
+                detail: 'The new address is effective.',
+              },
+            ]
+          : []),
+      ],
+    },
+  };
+}
+
+export function confirmAddressChangeByPhone(
+  client: Client,
+  change: AddressChange,
+  options: { actor: Actor; now: string },
+): { client: Client; change: AddressChange } {
+  requireRole(options.actor, 'ADVISOR', 'record phone confirmation');
+  if (!isPending(change) || change.source?.channel !== 'email' || change.phoneConfirmedAt)
+    throw new DomainError('CONFLICT', 'Phone confirmation is not available for this change.');
+  const effective = change.status === 'PENDING_PHONE_CONFIRMATION';
+  return {
+    client: effective ? { ...client, effectiveAddress: change.proposedAddress } : client,
+    change: {
+      ...change,
+      phoneConfirmedAt: options.now,
+      status: effective ? 'EFFECTIVE' : change.status,
+      history: [
+        ...change.history,
         {
-          at: now,
-          actor: 'System',
-          role: 'SYSTEM',
-          action: 'Address effective',
-          detail: 'The new address is effective.',
+          at: options.now,
+          actor: options.actor.name,
+          role: options.actor.role,
+          action: 'Phone confirmation recorded',
+          detail: 'Confirmed with the client by phone.',
         },
+        ...(effective
+          ? [
+              {
+                at: options.now,
+                actor: 'System',
+                role: 'SYSTEM' as const,
+                action: 'Address effective',
+                detail: 'The new address is effective.',
+              },
+            ]
+          : []),
       ],
     },
   };
