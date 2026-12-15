@@ -138,20 +138,20 @@ behaviors:
       tests: []
     provenance: inferred
   - id: CAP-SEARCH-B06
-    description: The system marks records that are waiting for someone with an orange dot and explains it in the footer.
+    description: The system marks records that are waiting for someone with an orange dot, including a move waiting at either approval step, and explains it in the footer.
     criteria:
-      - given: A client has an address change waiting for approval
+      - given: A client has an address change waiting for the Supervising Principal or for Tax Operations
         when: The client appears in the results
-        then: An orange dot is shown on the row
+        then: An orange dot is shown on the row.
       - given: An application has status SUBMITTED
         when: The application appears in the results
-        then: An orange dot is shown on the row
-      - given: An application is approved or a client has no open change
+        then: An orange dot is shown on the row.
+      - given: An application is approved or a client has no open change, including after both approvals
         when: The record appears in the results
-        then: No dot is shown
+        then: No dot is shown.
       - given: The palette is open
         when: The user reads the footer
-        then: It shows "Waiting for someone" next to a dot
+        then: It shows "Waiting for someone" next to a dot.
     evidence:
       code:
         - path: src/components/SearchPalette.tsx
@@ -387,12 +387,12 @@ Code: `src/components/SearchPalette.tsx` (`SearchPalette`, `Result`, `PAGES`), `
 
 Tests: none yet
 
-### CAP-SEARCH-B06: The system marks records that are waiting for someone with an orange dot and explains it in the footer.
+### CAP-SEARCH-B06: The system marks records that are waiting for someone with an orange dot, including a move waiting at either approval step, and explains it in the footer.
 
-- **Given** A client has an address change waiting for approval, **when** The client appears in the results, **then** An orange dot is shown on the row.
-- **Given** An application has status SUBMITTED, **when** The application appears in the results, **then** An orange dot is shown on the row.
-- **Given** An application is approved or a client has no open change, **when** The record appears in the results, **then** No dot is shown.
-- **Given** The palette is open, **when** The user reads the footer, **then** It shows "Waiting for someone" next to a dot.
+- **Given** A client has an address change waiting for the Supervising Principal or for Tax Operations, **when** The client appears in the results, **then** An orange dot is shown on the row..
+- **Given** An application has status SUBMITTED, **when** The application appears in the results, **then** An orange dot is shown on the row..
+- **Given** An application is approved or a client has no open change, including after both approvals, **when** The record appears in the results, **then** No dot is shown..
+- **Given** The palette is open, **when** The user reads the footer, **then** It shows "Waiting for someone" next to a dot..
 
 Code: `src/components/SearchPalette.tsx` (`loadRecords`, `SearchPalette`, `Result`)
 
