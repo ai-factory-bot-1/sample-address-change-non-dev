@@ -71,7 +71,7 @@ function errorResponse(error: unknown): ApiResponse {
     };
     return { status: STATUS[error.code], body };
   }
-  console.error('Unexpected API error.');
+  console.error(error);
   return {
     status: 500,
     body: { error: { code: 'INTERNAL', message: 'Something went wrong. Try again.' } },
