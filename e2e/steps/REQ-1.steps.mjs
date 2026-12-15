@@ -521,6 +521,14 @@ export default [
       await approve(c, principal);
       if (!c.response.ok()) throw new Error('Tax setup failed');
       c.third = all.find((x) => x.id === 'C-1003');
+      // Restrict this scenario's list to its three clients; the seed contains others.
+      await c.page.route('**/api/clients', async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        const ids = new Set([c.first.id, c.second.id, c.third.id]);
+        body.clients = body.clients.filter((client) => ids.has(client.id));
+        await route.fulfill({ response, json: body });
+      });
     },
   ),
   entry(
