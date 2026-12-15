@@ -122,7 +122,25 @@ add(
 add(
   'a synthetic interstate change was completed before the two-approval change was introduced',
   async (c) => {
-    throw Error('No pre-change completed interstate fixture or API to create one');
+    // Identify a legacy fixture from the independent seed, not from the migrated response.
+    const { readFile } = await import('node:fs/promises');
+    const seed = JSON.parse(await readFile(new URL('../../seed/db.json', import.meta.url), 'utf8'));
+    const change = seed.addressChanges.find(
+      (item) =>
+        item.status === 'EFFECTIVE' &&
+        item.previousAddress.state !== item.proposedAddress.state &&
+        item.history.some(
+          (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
+        ) &&
+        !item.history.some(
+          (event) => event.action === 'Approved' && event.role === 'TAX_OPERATIONS',
+        ) &&
+        seed.addressChanges.filter((other) => other.clientId === item.clientId).at(-1)?.id ===
+          item.id,
+    );
+    if (!change) throw Error('Seed has no completed pre-two-approval interstate change');
+    c.id = change.clientId;
+    c.changeId = change.id;
   },
 );
 add('its earlier history and effective address are known', async (c) => {
