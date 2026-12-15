@@ -10,9 +10,7 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { approverRole, formatAddress } from '../domain/address.ts';
-import { ROLE_LABELS } from '../domain/roles.ts';
-import type { AddressChange } from '../domain/types.ts';
+import { formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -25,20 +23,7 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-
-  const waitingRoles = new Set(
-    clients.flatMap((c) =>
-      c.pendingChangeStatus
-        ? [approverRole({ status: c.pendingChangeStatus } as AddressChange)]
-        : [],
-    ),
-  );
-  const waitingNote = waitingRoles.has(actor.role)
-    ? 'Waiting for you'
-    : `With ${[...waitingRoles].map((r) => (r ? ROLE_LABELS[r] : '')).join(' and ')}`.replace(
-        /^With Supervising Principal and Tax Operations$/,
-        'With the Supervising Principal and Tax Operations',
-      );
+  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -85,7 +70,12 @@ export function ClientsPage() {
               {
                 label: 'Address changes to approve',
                 value: pending,
-                note: pending === 0 ? 'Nothing is waiting' : waitingNote,
+                note:
+                  pending === 0
+                    ? 'Nothing is waiting'
+                    : approver
+                      ? 'Waiting for you'
+                      : 'With the Supervising Principal',
                 needsPerson: true,
               },
               {
