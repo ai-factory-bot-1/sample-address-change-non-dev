@@ -63,8 +63,6 @@ describe('proposeAddressChange', () => {
     const result = proposeAddressChange(client, newYork, false, {
       id: 'AC-1',
       actor: advisor,
-      requester: 'Client',
-      requestChannel: 'Phone',
       now,
     });
     expect(result.change.status).toBe('PENDING_PRINCIPAL_APPROVAL');
@@ -96,13 +94,7 @@ describe('proposeAddressChange', () => {
 });
 
 describe('approveAddressChange', () => {
-  const pending = proposeAddressChange(client, newYork, false, {
-    id: 'AC-1',
-    actor: advisor,
-    now,
-    requester: 'Client',
-    requestChannel: 'Email',
-  });
+  const pending = proposeAddressChange(client, newYork, false, { id: 'AC-1', actor: advisor, now });
 
   it('names the Supervising Principal as the approver of a pending move', () => {
     expect(approverRole(pending.change)).toBe('SUPERVISING_PRINCIPAL');
@@ -110,40 +102,13 @@ describe('approveAddressChange', () => {
     expect(canApproveAddressChange(pending.change, advisor)).toBe(false);
   });
 
-  it('requires both approvals and email phone confirmation', () => {
-    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
-    expect(first.change.status).toBe('PENDING_TAX_APPROVAL');
-    expect(first.client.effectiveAddress).toEqual(client.effectiveAddress);
-    expect(() =>
-      approveAddressChange(first.client, first.change, { actor: DEMO_USERS.TAX_OPERATIONS, now }),
-    ).toThrow(/tax documents/);
-    expect(() =>
-      approveAddressChange(first.client, first.change, {
-        actor: DEMO_USERS.TAX_OPERATIONS,
-        now,
-        taxDocumentsReviewed: true,
-      }),
-    ).toThrow(/Phone confirmation/);
-    expect(() =>
-      approveAddressChange(first.client, first.change, {
-        actor: { ...principal, role: 'TAX_OPERATIONS' },
-        now,
-        taxDocumentsReviewed: true,
-        phoneConfirmed: true,
-      }),
-    ).toThrow(/different person/);
-    const result = approveAddressChange(first.client, first.change, {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-      now,
-      taxDocumentsReviewed: true,
-      phoneConfirmed: true,
-    });
+  it('makes the new address effective when the Supervising Principal approves', () => {
+    const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
     expect(result.change.status).toBe('EFFECTIVE');
     expect(result.client.effectiveAddress).toEqual(newYork);
     expect(result.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
-      'Approved',
       'Approved',
       'Address effective',
     ]);
