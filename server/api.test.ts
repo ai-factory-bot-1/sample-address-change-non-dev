@@ -10,6 +10,7 @@ import { createTestApi } from './testing.ts';
 
 const advisor = DEMO_USERS.ADVISOR;
 const principal = DEMO_USERS.SUPERVISING_PRINCIPAL;
+const taxOps = DEMO_USERS.TAX_OPERATIONS;
 const operations = DEMO_USERS.OPERATIONS;
 const newYork = { line1: '200 Park Avenue', city: 'New York', state: 'NY', postalCode: '10166' };
 
@@ -38,7 +39,22 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    expect((approved.body as ClientView).addressChanges[0]?.status).toBe(
+      'PENDING_TAX_OPERATIONS_APPROVAL',
+    );
+
+    const again = await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
+    expect(again.status).toBe(403);
+    const refusedEmpty = await handle('POST', '/api/address-changes/AC-2/refuse', {
+      actor: taxOps,
+      reason: '',
+    });
+    expect(refusedEmpty.status).toBe(400);
+
+    const final = await handle('POST', '/api/address-changes/AC-2/approve', { actor: taxOps });
+    expect(final.status).toBe(200);
+    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {

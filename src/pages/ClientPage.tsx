@@ -189,7 +189,7 @@ function AddressChangeForm({
         view,
         latest?.status === 'EFFECTIVE'
           ? 'The new address is effective.'
-          : `The state changes, so a ${latest ? approverLabel(latest) : 'reviewer'} must approve this change. The current address stays effective until then.`,
+          : `The state changes, so the Supervising Principal and then Tax Operations must approve this change. The current address stays effective until then.`,
       );
     } catch (cause) {
       if (cause instanceof ApiError) setErrors(cause.fields);
@@ -201,7 +201,7 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state needs Supervising Principal approval.'
+    ? 'A move to another state needs Supervising Principal and Tax Operations approval.'
     : changesState(current, address)
       ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
       : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
@@ -243,6 +243,50 @@ function AddressChangeForm({
   );
 }
 
+function refusalReason(change: AddressChange): string {
+  const event = change.history.filter((e) => e.action === 'Refused').at(-1);
+  return `Refused by ${event?.actor ?? 'Tax Operations'}. ${event?.detail.replace(/^.*?Reason: /, 'Reason: ') ?? ''}`;
+}
+
+function RefuseForm({
+  change,
+  onChanged,
+}: {
+  change: AddressChange;
+  onChanged: (view: ClientView, message: string) => void;
+}) {
+  const { actor } = useSession();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string>();
+  const toast = useToast();
+  const refuse = async () => {
+    setError(undefined);
+    try {
+      const view = await api.refuseAddressChange(change.id, actor, reason);
+      toast(`Change ${change.id} refused`);
+      onChanged(view, 'Refused. The current address stays in effect.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not refuse the change.');
+    }
+  };
+  return (
+    <div className="stack">
+      <label htmlFor={`refuse-${change.id}`}>Reason for refusing</label>
+      <textarea
+        id={`refuse-${change.id}`}
+        className="input"
+        value={reason}
+        maxLength={400}
+        onChange={(event) => setReason(event.target.value)}
+      />
+      <button className="btn" type="button" onClick={() => void refuse()}>
+        Refuse address change
+      </button>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
 /** The name of the role that must approve this change next. */
 function approverLabel(change: AddressChange): string {
   const role = approverRole(change);
@@ -255,7 +299,9 @@ function approverLabel(change: AddressChange): string {
  */
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
-  const approval = change.history.filter((event) => event.action === 'Approved').at(-1);
+  const approvals = change.history.filter((event) => event.action === 'Approved');
+  const refused = change.status === 'REFUSED';
+  const atTaxOps = change.status === 'PENDING_TAX_OPERATIONS_APPROVAL';
   const last = change.history[change.history.length - 1];
   const steps: Step[] = [
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
@@ -263,10 +309,27 @@ function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   if (change.changesState) {
     steps.push({
       label: 'Principal approval',
-      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
-      state: waiting ? 'current' : 'done',
+      caption:
+        change.status === 'PENDING_PRINCIPAL_APPROVAL'
+          ? canApprove
+            ? 'Needs you'
+            : 'Waiting for the Supervising Principal'
+          : approvals[0]?.actor,
+      state: change.status === 'PENDING_PRINCIPAL_APPROVAL' ? 'current' : 'done',
+    });
+    steps.push({
+      label: 'Tax Operations approval',
+      caption: atTaxOps
+        ? canApprove
+          ? 'Needs you'
+          : 'Waiting for Tax Operations'
+        : refused
+          ? 'Refused'
+          : approvals[1]?.actor,
+      state: atTaxOps ? 'current' : refused || waiting ? 'upcoming' : 'done',
     });
   }
+  if (refused) return steps;
   steps.push({
     label: 'In effect',
     caption: waiting
@@ -303,7 +366,7 @@ function AddressChangeCard({
       onChanged(
         view,
         updated && isPending(updated)
-          ? `Approved. The change now waits for a ${approverLabel(updated)}.`
+          ? `Approved. The change now waits for ${approverLabel(updated)}.`
           : 'Approved. The new address is effective.',
       );
     } catch (cause) {
@@ -364,13 +427,23 @@ function AddressChangeCard({
         )}
       </div>
 
+      {change.status === 'REFUSED' && (
+        <div className="card-section">
+          <Notice tone="error">{refusalReason(change)}</Notice>
+        </div>
+      )}
+
       {waiting && (
         <div className="card-section approval">
           {canApprove ? (
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">The new address takes effect as soon as you approve.</p>
+                <p className="body-sm">
+                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'The change then goes to Tax Operations.'
+                    : 'The new address takes effect as soon as you approve.'}
+                </p>
               </div>
               <button
                 className="btn btn-primary"
@@ -381,11 +454,14 @@ function AddressChangeCard({
               >
                 Approve address change
               </button>
+              {change.status === 'PENDING_TAX_OPERATIONS_APPROVAL' && (
+                <RefuseForm change={change} onChanged={onChanged} />
+              )}
               {error && <Notice tone="error">{error}</Notice>}
             </div>
           ) : (
             <Locked>
-              Waiting for a {approverLabel(change)}. Switch role in the top bar to approve.
+              Waiting for {approverLabel(change)}. Switch role in the top bar to approve.
             </Locked>
           )}
         </div>
