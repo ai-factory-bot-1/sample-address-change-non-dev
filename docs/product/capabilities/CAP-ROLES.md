@@ -10,14 +10,14 @@ sources:
   - src/session.tsx
 behaviors:
   - id: CAP-ROLES-B01
-    description: "The system shows an 'Acting as' picker in the top bar with four roles: Advisor, Supervising Principal, Operations and Tax Operations."
+    description: 'The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.'
     criteria:
       - given: Any page is open
         when: The user looks at the top bar
-        then: A select labelled 'Acting as' offers Advisor, Supervising Principal, Operations and Tax Operations.
+        then: A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations.
       - given: The picker is shown
         when: The user opens it
-        then: Labels come from ROLE_LABELS and the current role is selected.
+        then: The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected.
     evidence:
       code:
         - path: src/components/Shell.tsx
@@ -36,17 +36,14 @@ behaviors:
           name: lets Operations approve a submitted application and adds the client
     provenance: inferred
   - id: CAP-ROLES-B02
-    description: The system starts as Advisor when no valid role has been saved, and accepts Tax Operations as a valid stored role.
+    description: The system starts as Advisor when no valid role has been saved in the browser.
     criteria:
-      - given: Nothing is stored under advisor-workstation.role
+      - given: Nothing is stored under the browser key advisor-workstation.role
         when: The app loads
-        then: The role is Advisor and the user is Alex Morgan.
+        then: The acting role is Advisor and the user is Alex Morgan.
       - given: The stored value is not a known demo-user role
         when: The app loads
         then: The role falls back to Advisor.
-      - given: TAX_OPERATIONS is stored
-        when: The app loads
-        then: Tax Operations is selected.
     evidence:
       code:
         - path: src/session.tsx
@@ -62,14 +59,14 @@ behaviors:
           name: lets an advisor submit a new application
     provenance: inferred
   - id: CAP-ROLES-B03
-    description: The system saves the chosen role, including Tax Operations, in local storage and restores it on the next visit.
+    description: The system saves the chosen role in the browser's local storage and restores it on the next visit.
     criteria:
       - given: The user is acting as Advisor
-        when: They choose Tax Operations
-        then: TAX_OPERATIONS is written under advisor-workstation.role.
-      - given: A valid role is stored
+        when: They choose Operations in the picker
+        then: Operations is written to local storage under advisor-workstation.role.
+      - given: A valid role is stored in local storage
         when: The app is reloaded
-        then: That role is selected.
+        then: The app opens with that role selected.
     evidence:
       code:
         - path: src/session.tsx
@@ -84,14 +81,14 @@ behaviors:
       tests: []
     provenance: inferred
   - id: CAP-ROLES-B04
-    description: The system applies a role change at once, without a reload, so open pages show the new role's actions.
+    description: The system applies a role change at once, without a reload, and every page reads the new role from the session.
     criteria:
-      - given: A client page with a change waiting for Tax Operations is open as another role
-        when: The user picks Tax Operations
-        then: The page re-renders and the second-approval action is shown.
+      - given: A client page with a pending address change is open as Advisor
+        when: The user picks Supervising Principal
+        then: The page re-renders and the "Approve address change" button is available.
       - given: An application waiting for approval is open as Advisor
         when: The user picks Operations
-        then: "'Approve and open account' is available."
+        then: The "Approve and open account" button is available.
     evidence:
       code:
         - path: src/session.tsx
@@ -110,11 +107,11 @@ behaviors:
           name: lets Operations approve a submitted application and adds the client
     provenance: inferred
   - id: CAP-ROLES-B05
-    description: The system shows the acting user's name and initials in the top bar. Each of the four roles maps to one demo user.
+    description: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
     criteria:
-      - given: The role is Advisor, Supervising Principal, Operations or Tax Operations
+      - given: The role is Advisor, Supervising Principal or Operations
         when: The top bar renders
-        then: The chip shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Kim.
+        then: The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -129,17 +126,17 @@ behaviors:
       tests: []
     provenance: inferred
   - id: CAP-ROLES-B06
-    description: The system refuses an action when the acting role is not the required one, with a FORBIDDEN error that names the needed role, including Tax Operations.
+    description: The system refuses an action when the acting role is not the one the action requires, with a FORBIDDEN error that names the needed role.
     criteria:
       - given: The actor's role is not the required role
-        when: A restricted action runs
-        then: FORBIDDEN is raised with 'You need the <Role label> role to <action>.'
-      - given: A non-Tax Operations actor posts a second approval
+        when: A role-restricted action runs
+        then: A FORBIDDEN error is raised with the message "You need the <Role label> role to <action>."
+      - given: An Advisor tries to approve an address change through the API
         when: The request is sent
-        then: The API answers 403 naming the Tax Operations role.
-      - given: A non-Advisor proposes an invalid address
+        then: The API answers 403.
+      - given: A Supervising Principal tries to propose an address change with an invalid address
         when: The request is sent
-        then: The API answers 403, not 400.
+        then: The API answers 403, not 400, because the role is checked before the address is validated.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -167,12 +164,12 @@ behaviors:
           name: only lets Operations approve
     provenance: inferred
   - id: CAP-ROLES-B07
-    description: The system accepts an actor with a name and one of the four known roles on write requests, and rejects others.
+    description: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
     criteria:
-      - given: An actor with an empty name or an unknown role
+      - given: A POST body has an actor with an empty name or a role that is not one of the three
         when: The API parses the request
-        then: It answers 400 VALIDATION 'Check the highlighted fields.'
-      - given: An actor with a name of 1 to 80 characters and a known role, including TAX_OPERATIONS
+        then: It answers 400 VALIDATION with the message "Check the highlighted fields."
+      - given: A POST body has an actor with a trimmed name of 1 to 80 characters and a known role
         when: The API parses the request
         then: The actor is accepted.
     evidence:
@@ -215,65 +212,64 @@ Lets demo users act as an Advisor, a Supervising Principal or Operations without
 
 ## Behaviors
 
-### CAP-ROLES-B01: The system shows an 'Acting as' picker in the top bar with four roles: Advisor, Supervising Principal, Operations and Tax Operations.
+### CAP-ROLES-B01: The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.
 
-- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled 'Acting as' offers Advisor, Supervising Principal, Operations and Tax Operations..
-- **Given** The picker is shown, **when** The user opens it, **then** Labels come from ROLE_LABELS and the current role is selected..
+- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations..
+- **Given** The picker is shown, **when** The user opens it, **then** The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected..
 
 Code: `src/components/Shell.tsx` (`Shell`), `src/domain/roles.ts` (`ROLE_LABELS`), `src/session.tsx` (`useSession`)
 
 Tests: `src/App.test.tsx`: "sends a move to another state for approval, then applies it once approved"; `src/App.test.tsx`: "lets Operations approve a submitted application and adds the client"
 
-### CAP-ROLES-B02: The system starts as Advisor when no valid role has been saved, and accepts Tax Operations as a valid stored role.
+### CAP-ROLES-B02: The system starts as Advisor when no valid role has been saved in the browser.
 
-- **Given** Nothing is stored under advisor-workstation.role, **when** The app loads, **then** The role is Advisor and the user is Alex Morgan..
+- **Given** Nothing is stored under the browser key advisor-workstation.role, **when** The app loads, **then** The acting role is Advisor and the user is Alex Morgan..
 - **Given** The stored value is not a known demo-user role, **when** The app loads, **then** The role falls back to Advisor..
-- **Given** TAX_OPERATIONS is stored, **when** The app loads, **then** Tax Operations is selected..
 
 Code: `src/session.tsx` (`ActorProvider`, `initialRole`, `STORAGE_KEY`), `src/domain/roles.ts` (`DEMO_USERS`)
 
 Tests: `src/App.test.tsx`: "lets an advisor submit a new application"
 
-### CAP-ROLES-B03: The system saves the chosen role, including Tax Operations, in local storage and restores it on the next visit.
+### CAP-ROLES-B03: The system saves the chosen role in the browser's local storage and restores it on the next visit.
 
-- **Given** The user is acting as Advisor, **when** They choose Tax Operations, **then** TAX_OPERATIONS is written under advisor-workstation.role..
-- **Given** A valid role is stored, **when** The app is reloaded, **then** That role is selected..
+- **Given** The user is acting as Advisor, **when** They choose Operations in the picker, **then** Operations is written to local storage under advisor-workstation.role..
+- **Given** A valid role is stored in local storage, **when** The app is reloaded, **then** The app opens with that role selected..
 
 Code: `src/session.tsx` (`ActorProvider`, `setRole`, `initialRole`, `STORAGE_KEY`), `src/components/Shell.tsx` (`Shell`)
 
 Tests: none yet
 
-### CAP-ROLES-B04: The system applies a role change at once, without a reload, so open pages show the new role's actions.
+### CAP-ROLES-B04: The system applies a role change at once, without a reload, and every page reads the new role from the session.
 
-- **Given** A client page with a change waiting for Tax Operations is open as another role, **when** The user picks Tax Operations, **then** The page re-renders and the second-approval action is shown..
-- **Given** An application waiting for approval is open as Advisor, **when** The user picks Operations, **then** 'Approve and open account' is available..
+- **Given** A client page with a pending address change is open as Advisor, **when** The user picks Supervising Principal, **then** The page re-renders and the "Approve address change" button is available..
+- **Given** An application waiting for approval is open as Advisor, **when** The user picks Operations, **then** The "Approve and open account" button is available..
 
 Code: `src/session.tsx` (`ActorProvider`, `SessionContext`, `useSession`, `Session`), `src/components/Shell.tsx` (`Shell`)
 
 Tests: `src/App.test.tsx`: "sends a move to another state for approval, then applies it once approved"; `src/App.test.tsx`: "lets Operations approve a submitted application and adds the client"
 
-### CAP-ROLES-B05: The system shows the acting user's name and initials in the top bar. Each of the four roles maps to one demo user.
+### CAP-ROLES-B05: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
 
-- **Given** The role is Advisor, Supervising Principal, Operations or Tax Operations, **when** The top bar renders, **then** The chip shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Kim..
+- **Given** The role is Advisor, Supervising Principal or Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar..
 
 Code: `src/domain/roles.ts` (`DEMO_USERS`), `src/components/Shell.tsx` (`Shell`), `src/session.tsx` (`ActorProvider`)
 
 Tests: none yet
 
-### CAP-ROLES-B06: The system refuses an action when the acting role is not the required one, with a FORBIDDEN error that names the needed role, including Tax Operations.
+### CAP-ROLES-B06: The system refuses an action when the acting role is not the one the action requires, with a FORBIDDEN error that names the needed role.
 
-- **Given** The actor's role is not the required role, **when** A restricted action runs, **then** FORBIDDEN is raised with 'You need the <Role label> role to <action>.'.
-- **Given** A non-Tax Operations actor posts a second approval, **when** The request is sent, **then** The API answers 403 naming the Tax Operations role..
-- **Given** A non-Advisor proposes an invalid address, **when** The request is sent, **then** The API answers 403, not 400..
+- **Given** The actor's role is not the required role, **when** A role-restricted action runs, **then** A FORBIDDEN error is raised with the message "You need the <Role label> role to <action>.".
+- **Given** An Advisor tries to approve an address change through the API, **when** The request is sent, **then** The API answers 403..
+- **Given** A Supervising Principal tries to propose an address change with an invalid address, **when** The request is sent, **then** The API answers 403, not 400, because the role is checked before the address is validated..
 
 Code: `src/domain/roles.ts` (`requireRole`, `ROLE_LABELS`), `src/domain/errors.ts` (`DomainError`, `DomainErrorCode`), `server/api.ts` (`createApi`, `STATUS`)
 
 Tests: `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `server/api.test.ts`: "checks the role before validating the address (403, not 400)"; `src/domain/address.test.ts`: "only lets an Advisor propose a change"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve"; `src/domain/accountOpening.test.ts`: "only lets Operations approve"
 
-### CAP-ROLES-B07: The system accepts an actor with a name and one of the four known roles on write requests, and rejects others.
+### CAP-ROLES-B07: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
 
-- **Given** An actor with an empty name or an unknown role, **when** The API parses the request, **then** It answers 400 VALIDATION 'Check the highlighted fields.'.
-- **Given** An actor with a name of 1 to 80 characters and a known role, including TAX_OPERATIONS, **when** The API parses the request, **then** The actor is accepted..
+- **Given** A POST body has an actor with an empty name or a role that is not one of the three, **when** The API parses the request, **then** It answers 400 VALIDATION with the message "Check the highlighted fields.".
+- **Given** A POST body has an actor with a trimmed name of 1 to 80 characters and a known role, **when** The API parses the request, **then** The actor is accepted..
 
 Code: `server/api.ts` (`actorSchema`, `actorBodySchema`, `parse`, `createApi`), `src/domain/roles.ts` (`ROLE_LABELS`)
 
@@ -289,13 +285,12 @@ Tests: none yet
 
 ## Business rules
 
-- There are four roles: ADVISOR, SUPERVISING_PRINCIPAL, OPERATIONS and TAX_OPERATIONS (Tax Operations), a role separate from Operations.
-- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations), Taylor Kim (Tax Operations).
+- There are exactly three roles: ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal) and OPERATIONS (Operations).
+- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations).
 - The default role is Advisor.
-- The role is kept in local storage under advisor-workstation.role. The sidebar-collapsed setting uses a separate key.
-- Pages and the domain ask which role may act (requireRole, canApprove… helpers) and do not compare roles themselves.
+- The role is kept in local storage under advisor-workstation.role. The sidebar-collapsed setting in Shell uses a separate key and is not part of this capability.
+- Pages and the domain ask which role may act (requireRole, canApprove… helpers) and do not compare roles themselves. Those checks live in other capabilities.
 - The role check runs before field validation on role-restricted writes.
-- Choosing a role does not verify who is using the demo.
 
 ## Workflows
 

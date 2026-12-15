@@ -169,8 +169,8 @@ function AddressChangeForm({
       <section className="card card-bd" aria-label="Change mailing address">
         <h2 className="h2">Change mailing address</h2>
         <Locked>
-          Address change <span className="code">{pending.id}</span> is waiting for approval from{' '}
-          {approverLabel(pending)}. You can request another change once it is approved.
+          Address change <span className="code">{pending.id}</span> is waiting for approval. You can
+          request another change once it is approved.
         </Locked>
       </section>
     );
@@ -201,9 +201,9 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state needs Supervising Principal approval, then Tax Operations review.'
+    ? 'A move to another state needs Supervising Principal approval.'
     : changesState(current, address)
-      ? `Moves from ${current.state} to ${address.state}. This change waits for Supervising Principal approval and Tax Operations review before it takes effect.`
+      ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
       : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
 
   return (
@@ -255,36 +255,16 @@ function approverLabel(change: AddressChange): string {
  */
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
-  const principalApproval = change.history.find(
-    (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
-  );
-  const taxApproval = change.history.find(
-    (event) => event.action === 'Approved' && event.role === 'TAX_OPERATIONS',
-  );
-  const principalWaiting = change.status === 'PENDING_PRINCIPAL_APPROVAL';
-  const taxWaiting = change.status === 'PENDING_TAX_OPERATIONS_APPROVAL';
+  const approval = change.history.filter((event) => event.action === 'Approved').at(-1);
   const last = change.history[change.history.length - 1];
   const steps: Step[] = [
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
     steps.push({
-      label: 'Supervising Principal approval',
-      caption: principalWaiting
-        ? canApprove
-          ? 'Needs you · Waiting for Supervising Principal'
-          : 'Waiting for Supervising Principal'
-        : principalApproval?.actor,
-      state: principalWaiting ? 'current' : 'done',
-    });
-    steps.push({
-      label: 'Tax Operations review',
-      caption: taxWaiting
-        ? canApprove
-          ? 'Needs you · Waiting for Tax Operations'
-          : 'Waiting for Tax Operations'
-        : taxApproval?.actor,
-      state: principalWaiting ? 'upcoming' : taxWaiting ? 'current' : 'done',
+      label: 'Principal approval',
+      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
+      state: waiting ? 'current' : 'done',
     });
   }
   steps.push({
@@ -309,9 +289,7 @@ function AddressChangeCard({
   const { actor } = useSession();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [reviewed, setReviewed] = useState(false);
   const waiting = isPending(change);
-  const taxReview = change.status === 'PENDING_TAX_OPERATIONS_APPROVAL';
   const canApprove = canApproveAddressChange(change, actor);
   const toast = useToast();
 
@@ -319,15 +297,13 @@ function AddressChangeCard({
     setBusy(true);
     setError(undefined);
     try {
-      const view = taxReview
-        ? await api.approveAddressChangeTax(change.id, actor)
-        : await api.approveAddressChange(change.id, actor);
+      const view = await api.approveAddressChange(change.id, actor);
       const updated = view.addressChanges.find((c) => c.id === change.id);
       toast(`Change ${change.id} approved`);
       onChanged(
         view,
         updated && isPending(updated)
-          ? `Approved. The change now waits for ${approverLabel(updated)}. The current address remains in effect.`
+          ? `Approved. The change now waits for a ${approverLabel(updated)}.`
           : 'Approved. The new address is effective.',
       );
     } catch (cause) {
@@ -394,36 +370,22 @@ function AddressChangeCard({
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">
-                  {taxReview
-                    ? 'The new address takes effect as soon as you approve.'
-                    : 'After your approval, the change waits for Tax Operations. The current address remains in effect.'}
-                </p>
-                {taxReview && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={reviewed}
-                      onChange={(event) => setReviewed(event.target.checked)}
-                    />{' '}
-                    I have reviewed the flagged tax documents
-                  </label>
-                )}
+                <p className="body-sm">The new address takes effect as soon as you approve.</p>
               </div>
               <button
                 className="btn btn-primary"
                 type="button"
-                disabled={busy || (taxReview && !reviewed)}
+                disabled={busy}
                 aria-busy={busy}
                 onClick={() => void approve()}
               >
-                {taxReview ? 'Confirm review and approve address change' : 'Approve address change'}
+                Approve address change
               </button>
               {error && <Notice tone="error">{error}</Notice>}
             </div>
           ) : (
             <Locked>
-              Waiting for {approverLabel(change)}. Switch role in the top bar to approve.
+              Waiting for a {approverLabel(change)}. Switch role in the top bar to approve.
             </Locked>
           )}
         </div>
