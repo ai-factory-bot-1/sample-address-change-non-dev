@@ -11,6 +11,7 @@ import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import { formatAddress } from '../domain/address.ts';
+import { DEMO_USERS } from '../domain/roles.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -23,7 +24,15 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const approver = clients.some(
+    (client) =>
+      (client.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL' &&
+        actor.role === 'SUPERVISING_PRINCIPAL' &&
+        actor.name === DEMO_USERS.SUPERVISING_PRINCIPAL.name) ||
+      (client.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL' &&
+        actor.role === 'TAX_OPERATIONS' &&
+        actor.name === DEMO_USERS.TAX_OPERATIONS.name),
+  );
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -75,7 +84,7 @@ export function ClientsPage() {
                     ? 'Nothing is waiting'
                     : approver
                       ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                      : 'With the Supervising Principal or Tax Operations',
                 needsPerson: true,
               },
               {

@@ -38,7 +38,39 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    const handoff = approved.body as ClientView;
+    expect(handoff.client.effectiveAddress.state).toBe('NJ');
+    expect(handoff.addressChanges[0]?.status).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
+    expect(
+      ((await handle('GET', '/api/clients')).body as ClientsResponse).clients.find(
+        (c) => c.id === 'C-1001',
+      )?.pendingChangeStatus,
+    ).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
+    expect(
+      (
+        await handle('POST', '/api/clients/C-1001/address-changes', {
+          actor: advisor,
+          proposedAddress: newYork,
+        })
+      ).status,
+    ).toBe(409);
+    for (const actor of [principal, { ...DEMO_USERS.TAX_OPERATIONS, name: 'Other' }]) {
+      expect((await handle('POST', '/api/address-changes/AC-2/approve', { actor })).status).toBe(
+        403,
+      );
+      expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(handoff);
+    }
+    const effective = await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+    });
+    expect((effective.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect(
+      (
+        await handle('POST', '/api/address-changes/AC-2/approve', {
+          actor: DEMO_USERS.TAX_OPERATIONS,
+        })
+      ).status,
+    ).toBe(409);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
