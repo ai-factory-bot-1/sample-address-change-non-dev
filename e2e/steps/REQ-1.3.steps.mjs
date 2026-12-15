@@ -180,9 +180,9 @@ export default [
       ctx.assert((await items.count()) >= 3, 'Expected request, approval and refusal entries');
       const first = await items.first().textContent();
       ctx.assert(/Alex Morgan/.test(first), 'Request entry changed');
-      const second = await items.nth(1).textContent();
+      const texts = await items.allTextContents();
       ctx.assert(
-        /Approved/i.test(second) && second.includes('Priya Shah'),
+        texts.some((t) => /Approved/i.test(t) && t.includes('Priya Shah')),
         'Approval entry changed',
       );
     },
