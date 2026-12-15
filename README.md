@@ -4,10 +4,10 @@ A small wealth-management app for advisors and back-office staff. It is the **ta
 
 It has two parts:
 
-| Part                         | Who uses it                    | What it does today                                                                                                                                                                         |
-| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Clients → address change** | Advisor, Supervising Principal | An advisor changes a client's mailing address. A same-state change is effective immediately. A move to another state flags two tax documents and waits for Supervising Principal approval. |
-| **Account opening**          | Advisor, Operations            | An advisor submits a new-account application. Operations approves it, the account opens and the applicant becomes a client.                                                                |
+| Part                         | Who uses it                                    | What it does today                                                                                                                                                                                            |
+| ---------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Clients → address change** | Advisor, Supervising Principal, Tax Operations | An advisor changes a client's mailing address. A same-state change is effective immediately. A move to another state flags two tax documents and requires Supervising Principal and Tax Operations approvals. |
+| **Account opening**          | Advisor, Operations                            | An advisor submits a new-account application. Operations approves it, the account opens and the applicant becomes a client.                                                                                   |
 
 There is no login. Pick who you are acting as in the top bar (Advisor, Supervising Principal or Operations).
 
@@ -101,7 +101,7 @@ Controls use visible labels, so tests can find them by label or role:
 - Top bar: `Acting as` (select: Advisor, Supervising Principal, Operations)
 - Address form: `Street address`, `City`, `State`, `ZIP code`, button `Submit address change`
 - Current address: `data-testid="effective-address"`
-- Each address change is an `article` named `Address change AC-n`, with button `Approve address change`
+- Each address change is an `article` named `Address change AC-n`, with an approval button naming the next reviewer
 - Application form: `First name`, `Last name`, `Date of birth`, `Email`, `Phone`, the address fields, `Account type`, `Investment objective`, `Risk tolerance`, button `Submit application`
 - Application review: button `Approve and open account`
 

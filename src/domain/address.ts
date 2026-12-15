@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
+import { DEMO_USERS, requireRole, ROLE_LABELS } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,6 +38,7 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_OPERATIONS_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -46,13 +47,14 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverRole(change: AddressChange): Role | undefined {
+export function approverRole(change: Pick<AddressChange, 'status'>): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
 
 /** True when `actor` is the one who can approve this change now. */
 export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
-  return approverRole(change) === actor.role;
+  const role = approverRole(change);
+  return role === actor.role && actor.name === DEMO_USERS[actor.role].name;
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */
@@ -156,7 +158,7 @@ export function proposeAddressChange(
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/** Apply the next approval without changing earlier audit entries. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -168,14 +170,31 @@ export function approveAddressChange(
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
   requireRole(actor, approver, 'approve an address change');
+  const principalApproval = change.history.find(
+    (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
+  );
+  if (approver === 'SUPERVISING_PRINCIPAL' && principalApproval) {
+    throw new DomainError('CONFLICT', 'Principal approval has already been recorded.');
+  }
+  if (approver === 'TAX_OPERATIONS') {
+    if (!principalApproval)
+      throw new DomainError('CONFLICT', 'Principal approval is required first.');
+    if (principalApproval.actor === actor.name) {
+      throw new DomainError('FORBIDDEN', 'The two approvals require different reviewers.');
+    }
+  }
+  if (actor.name !== DEMO_USERS[approver].name) {
+    throw new DomainError('FORBIDDEN', 'Approval requires the named demo reviewer.');
+  }
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
+  const final = approver === 'TAX_OPERATIONS';
   return {
-    client: { ...client, effectiveAddress: change.proposedAddress },
+    client: final ? { ...client, effectiveAddress: change.proposedAddress } : client,
     change: {
       ...change,
-      status: 'EFFECTIVE',
+      status: final ? 'EFFECTIVE' : 'PENDING_TAX_OPERATIONS_APPROVAL',
       history: [
         ...change.history,
         {
@@ -183,15 +202,19 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
+          detail: ROLE_LABELS[approver] + ' approved the change.',
         },
-        {
-          at: now,
-          actor: 'System',
-          role: 'SYSTEM',
-          action: 'Address effective',
-          detail: 'The new address is effective.',
-        },
+        ...(final
+          ? [
+              {
+                at: now,
+                actor: actor.name,
+                role: actor.role,
+                action: 'Address effective',
+                detail: 'The new address is effective.',
+              },
+            ]
+          : []),
       ],
     },
   };
