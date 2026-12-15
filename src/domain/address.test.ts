@@ -29,6 +29,7 @@ const trenton = { line1: '1 State Street', city: 'Trenton', state: 'NJ', postalC
 const now = '2026-11-23T15:00:00.000Z';
 const advisor = DEMO_USERS.ADVISOR;
 const principal = DEMO_USERS.SUPERVISING_PRINCIPAL;
+const tax = DEMO_USERS.TAX_OPERATIONS;
 
 describe('address validation', () => {
   it('accepts a US address and upper-cases the state', () => {
@@ -102,13 +103,27 @@ describe('approveAddressChange', () => {
     expect(canApproveAddressChange(pending.change, advisor)).toBe(false);
   });
 
-  it('makes the new address effective when the Supervising Principal approves', () => {
-    const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+  it('makes the new address effective only after both approvals', () => {
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    expect(first.change.status).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
+    expect(first.client.effectiveAddress).toEqual(client.effectiveAddress);
+    expect(approverRole(first.change)).toBe('TAX_OPERATIONS');
+    expect(() =>
+      approveAddressChange(first.client, first.change, {
+        actor: { ...tax, name: principal.name },
+        now,
+      }),
+    ).toThrow(/different reviewer/);
+    expect(() =>
+      approveAddressChange(first.client, first.change, { actor: DEMO_USERS.OPERATIONS, now }),
+    ).toThrow(/Tax Operations/);
+    const result = approveAddressChange(first.client, first.change, { actor: tax, now });
     expect(result.change.status).toBe('EFFECTIVE');
     expect(result.client.effectiveAddress).toEqual(newYork);
     expect(result.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
+      'Approved',
       'Approved',
       'Address effective',
     ]);
@@ -127,6 +142,10 @@ describe('approveAddressChange', () => {
     });
     expect(() =>
       approveAddressChange(approved.client, approved.change, { actor: principal, now }),
-    ).toThrow(/not waiting/);
+    ).toThrow(/Tax Operations/);
+    const final = approveAddressChange(approved.client, approved.change, { actor: tax, now });
+    expect(() => approveAddressChange(final.client, final.change, { actor: tax, now })).toThrow(
+      /not waiting/,
+    );
   });
 });
