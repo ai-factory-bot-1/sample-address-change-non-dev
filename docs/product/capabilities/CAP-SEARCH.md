@@ -292,26 +292,23 @@ behaviors:
       tests: []
     provenance: inferred
   - id: CAP-SEARCH-B12
-    description: The system shows a search toolbar above the Clients and Account opening lists with a text filter, an All / waiting switch with a count, a result count and, on Clients, an 'Awaiting Tax Operations' button.
+    description: The system shows a search toolbar above the Clients and Account opening lists. It has a text filter with a clear button, an All / waiting switch with a count, and a result count.
     criteria:
       - given: A list page has rows
         when: The user types in the filter box ("Filter clients" or "Filter applications")
-        then: Only rows where every typed word matches the row's values are shown.
+        then: Only rows where every typed word matches the row's values are shown
       - given: The filter box has text
         when: The user clicks "Clear search"
-        then: The text is cleared and focus returns to the filter box.
+        then: The text is cleared and focus returns to the filter box
       - given: Some rows are waiting for someone
         when: The user presses the waiting button ("To approve" or "In review")
-        then: Only waiting rows are shown, and the button shows the waiting count when it is above zero.
-      - given: The Clients toolbar is shown
-        when: The user presses "Awaiting Tax Operations"
-        then: The button is pressed, "All" is not, and the filter combines with the text search.
+        then: Only waiting rows are shown, and the button shows the waiting count when it is above zero
       - given: The list is filtered
         when: Fewer rows are shown than loaded
-        then: The count reads "<shown> of <total> clients" or "... applications"; otherwise it shows the total.
+        then: The count reads "<shown> of <total> clients" or "... applications"; otherwise it shows the total
       - given: No rows match
         when: The list is empty because of the filter
-        then: An empty state offers a "Show all clients" or "Show all applications" button that clears the filter and the switch.
+        then: An empty state offers a "Show all clients" or "Show all applications" button that clears the filter and the switch
     evidence:
       code:
         - path: src/components/ListToolbar.tsx
@@ -324,9 +321,7 @@ behaviors:
         - path: src/pages/ApplicationsPage.tsx
           symbols:
             - ApplicationsPage
-      tests:
-        - path: src/App.test.tsx
-          name: filters Tax Operations work with search and clears the filters
+      tests: []
     provenance: inferred
 ---
 
@@ -458,18 +453,17 @@ Code: `src/components/SearchPalette.tsx` (`SearchPalette`)
 
 Tests: none yet
 
-### CAP-SEARCH-B12: The system shows a search toolbar above the Clients and Account opening lists with a text filter, an All / waiting switch with a count, a result count and, on Clients, an 'Awaiting Tax Operations' button.
+### CAP-SEARCH-B12: The system shows a search toolbar above the Clients and Account opening lists. It has a text filter with a clear button, an All / waiting switch with a count, and a result count.
 
-- **Given** A list page has rows, **when** The user types in the filter box ("Filter clients" or "Filter applications"), **then** Only rows where every typed word matches the row's values are shown..
-- **Given** The filter box has text, **when** The user clicks "Clear search", **then** The text is cleared and focus returns to the filter box..
-- **Given** Some rows are waiting for someone, **when** The user presses the waiting button ("To approve" or "In review"), **then** Only waiting rows are shown, and the button shows the waiting count when it is above zero..
-- **Given** The Clients toolbar is shown, **when** The user presses "Awaiting Tax Operations", **then** The button is pressed, "All" is not, and the filter combines with the text search..
-- **Given** The list is filtered, **when** Fewer rows are shown than loaded, **then** The count reads "<shown> of <total> clients" or "... applications"; otherwise it shows the total..
-- **Given** No rows match, **when** The list is empty because of the filter, **then** An empty state offers a "Show all clients" or "Show all applications" button that clears the filter and the switch..
+- **Given** A list page has rows, **when** The user types in the filter box ("Filter clients" or "Filter applications"), **then** Only rows where every typed word matches the row's values are shown.
+- **Given** The filter box has text, **when** The user clicks "Clear search", **then** The text is cleared and focus returns to the filter box.
+- **Given** Some rows are waiting for someone, **when** The user presses the waiting button ("To approve" or "In review"), **then** Only waiting rows are shown, and the button shows the waiting count when it is above zero.
+- **Given** The list is filtered, **when** Fewer rows are shown than loaded, **then** The count reads "<shown> of <total> clients" or "... applications"; otherwise it shows the total.
+- **Given** No rows match, **when** The list is empty because of the filter, **then** An empty state offers a "Show all clients" or "Show all applications" button that clears the filter and the switch.
 
 Code: `src/components/ListToolbar.tsx` (`ListToolbar`, `matchesQuery`), `src/pages/ClientsPage.tsx` (`ClientsPage`), `src/pages/ApplicationsPage.tsx` (`ApplicationsPage`)
 
-Tests: `src/App.test.tsx`: "filters Tax Operations work with search and clears the filters"
+Tests: none yet
 
 ## Business rules
 
