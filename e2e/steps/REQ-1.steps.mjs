@@ -264,7 +264,8 @@ step(
     "The card shows the Principal approver's name, role and approval time",
   ],
   async (c) => {
-    await ensureCard(c);
+    // Approvals above may be made through the API while the page is already open.
+    await open(c);
     await historyEvent(c, 'Approved', principal.name, 'Supervising Principal');
   },
 );
@@ -274,7 +275,7 @@ step(
     "The change card shows both approvers' names, roles and approval times",
   ],
   async (c) => {
-    await ensureCard(c);
+    await open(c);
     await historyEvent(c, 'Approved', principal.name, 'Supervising Principal');
     await historyEvent(c, 'Approved', tax.name, 'Tax Operations');
   },

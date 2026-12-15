@@ -10,7 +10,7 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { formatAddress } from '../domain/address.ts';
+import { canApproveAddressChange, formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -25,10 +25,7 @@ export function ClientsPage() {
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
   const ownPending = clients.filter(
     (c) =>
-      (actor.role === 'SUPERVISING_PRINCIPAL' &&
-        c.pendingChangeStatus === 'PENDING_PRINCIPAL_APPROVAL') ||
-      (actor.role === 'TAX_OPERATIONS' &&
-        c.pendingChangeStatus === 'PENDING_TAX_OPERATIONS_APPROVAL'),
+      c.pendingChangeStatus && canApproveAddressChange({ status: c.pendingChangeStatus }, actor),
   ).length;
 
   // The search and the "To approve" switch only narrow the rows already loaded.

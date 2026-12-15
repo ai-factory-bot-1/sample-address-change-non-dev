@@ -266,8 +266,8 @@ function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
-    const principalWaiting = change.status === 'PENDING_PRINCIPAL_APPROVAL';
-    const taxWaiting = change.status === 'PENDING_TAX_OPERATIONS_APPROVAL';
+    const principalWaiting = approverRole(change) === 'SUPERVISING_PRINCIPAL';
+    const taxWaiting = approverRole(change) === 'TAX_OPERATIONS';
     steps.push(
       {
         label: 'Supervising Principal approval',
@@ -393,7 +393,7 @@ function AddressChangeCard({
               <div>
                 <p className="approval-title">Approve this change?</p>
                 <p className="body-sm">
-                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                  {approverRole(change) === 'SUPERVISING_PRINCIPAL'
                     ? 'Tax Operations reviews this change next. The current address stays in effect.'
                     : 'The new address takes effect as soon as you approve.'}
                 </p>
