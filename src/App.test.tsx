@@ -40,7 +40,12 @@ describe('client address change', () => {
     await actAs('Supervising Principal');
     await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
 
-    expect(await screen.findByText('Approved. The new address is effective.')).toBeInTheDocument();
+    expect(await screen.findByText(/Approval given. The change now waits/)).toBeInTheDocument();
+    await actAs('Tax Operations');
+    await user.click(within(card).getByRole('button', { name: 'Approve address change' }));
+    expect(
+      await screen.findByText('Approval given. The new address is effective.'),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('effective-address')).toHaveTextContent(
       '200 Park Avenue, New York, NY 10166',
     );

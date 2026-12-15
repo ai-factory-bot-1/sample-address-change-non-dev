@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { ROLE_LABELS } from '../domain/roles.ts';
+import { ROLE_LABELS, ROLE_NAMES } from '../domain/roles.ts';
 import type { Role } from '../domain/types.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
@@ -44,7 +44,7 @@ export function Shell({
   animated?: boolean;
   children: ReactNode;
 }) {
-  const { actor, setRole } = useSession();
+  const { actor, setRole, setName } = useSession();
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow);
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_KEY) === 'collapsed',
@@ -132,6 +132,21 @@ export function Shell({
             {(Object.keys(ROLE_LABELS) as Role[]).map((role) => (
               <option key={role} value={role}>
                 {ROLE_LABELS[role]}
+              </option>
+            ))}
+          </Select>
+          <label className="role-picker-label" htmlFor="acting-name">
+            Name
+          </label>
+          <Select
+            id="acting-name"
+            className="select role-select"
+            value={actor.name}
+            onChange={(event) => setName(event.target.value)}
+          >
+            {ROLE_NAMES[actor.role].map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </Select>

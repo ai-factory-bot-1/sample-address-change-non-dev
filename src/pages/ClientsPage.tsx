@@ -13,6 +13,12 @@ import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import { formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
+import type { AddressChangeStatus, Role } from '../domain/types.ts';
+
+const STATUS_FOR_ROLE: Record<string, AddressChangeStatus> = {
+  SUPERVISING_PRINCIPAL: 'PENDING_PRINCIPAL_APPROVAL',
+  TAX_OPERATIONS: 'PENDING_TAX_OPERATIONS_APPROVAL',
+};
 
 const loadClients = () => api.listClients();
 
@@ -22,8 +28,18 @@ export function ClientsPage() {
 
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
+  const waitingFor = (role: Role) =>
+    clients.some((c) => c.pendingChangeStatus === STATUS_FOR_ROLE[role]);
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const approver =
+    (actor.role === 'SUPERVISING_PRINCIPAL' || actor.role === 'TAX_OPERATIONS') &&
+    waitingFor(actor.role);
+  const withRoles = [
+    waitingFor('SUPERVISING_PRINCIPAL') && 'Supervising Principal',
+    waitingFor('TAX_OPERATIONS') && 'Tax Operations',
+  ]
+    .filter(Boolean)
+    .join(' and ');
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -75,7 +91,7 @@ export function ClientsPage() {
                     ? 'Nothing is waiting'
                     : approver
                       ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                      : `With the ${withRoles}`,
                 needsPerson: true,
               },
               {
