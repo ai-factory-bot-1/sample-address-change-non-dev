@@ -287,12 +287,12 @@ behaviors:
           name: lets Operations approve a submitted application and adds the client
     provenance: inferred
   - id: CAP-ACCOUNT-B07
-    description: Only Operations can approve, and only an application that is still SUBMITTED. The system refuses any other approval, and the page hides the button from other roles.
+    description: Only Operations can approve, and only an application that is still SUBMITTED. The system refuses any other role, including Tax Operations, and the page hides the button from them.
     criteria:
-      - given: The application is SUBMITTED and the user is acting as Advisor or Supervising Principal
+      - given: The application is SUBMITTED and the user is acting as Advisor, Supervising Principal or Tax Operations
         when: They open the application page
-        then: The 'Open this account?' card shows 'Waiting for Operations. Switch role in the top bar to approve.' with no approve button. The 'Operations review' step shows 'Waiting for approval'.
-      - given: A request from a role other than Operations
+        then: The card shows 'Waiting for Operations. Switch role in the top bar to approve.' with no approve button.
+      - given: A request from a role other than Operations, including Tax Operations
         when: POST /api/applications/:id/approve is called
         then: The response is 403 with 'You need the Operations role to approve an account application.'
       - given: An application that is already APPROVED
@@ -333,6 +333,8 @@ behaviors:
           name: refuses to approve an application twice
         - path: server/api.test.ts
           name: refuses to approve the same application twice (409)
+        - path: server/api.test.ts
+          name: refuses application approval by Tax Operations
     provenance: inferred
   - id: CAP-ACCOUNT-B08
     description: The application page shows what was submitted, where it stands and its history.
@@ -562,17 +564,17 @@ Code: `src/domain/accountOpening.ts` (`approveApplication`, `APPLICATION_APPROVE
 
 Tests: `src/domain/accountOpening.test.ts`: "opens the account and creates the client when Operations approves"; `server/api.test.ts`: "submits an application and opens the account on Operations approval"; `src/App.test.tsx`: "lets Operations approve a submitted application and adds the client"
 
-### CAP-ACCOUNT-B07: Only Operations can approve, and only an application that is still SUBMITTED. The system refuses any other approval, and the page hides the button from other roles.
+### CAP-ACCOUNT-B07: Only Operations can approve, and only an application that is still SUBMITTED. The system refuses any other role, including Tax Operations, and the page hides the button from them.
 
-- **Given** The application is SUBMITTED and the user is acting as Advisor or Supervising Principal, **when** They open the application page, **then** The 'Open this account?' card shows 'Waiting for Operations. Switch role in the top bar to approve.' with no approve button. The 'Operations review' step shows 'Waiting for approval'..
-- **Given** A request from a role other than Operations, **when** POST /api/applications/:id/approve is called, **then** The response is 403 with 'You need the Operations role to approve an account application.'.
+- **Given** The application is SUBMITTED and the user is acting as Advisor, Supervising Principal or Tax Operations, **when** They open the application page, **then** The card shows 'Waiting for Operations. Switch role in the top bar to approve.' with no approve button..
+- **Given** A request from a role other than Operations, including Tax Operations, **when** POST /api/applications/:id/approve is called, **then** The response is 403 with 'You need the Operations role to approve an account application.'.
 - **Given** An application that is already APPROVED, **when** Approval is requested again, **then** The response is 409 CONFLICT with 'This application is not waiting for approval.' No second client is created..
 - **Given** An unknown application ID, **when** It is approved or fetched, **then** The response is 404 'Application not found.' and the page shows an error notice with a 'Back to account opening' button..
 - **Given** The approve call fails, **when** The error comes back, **then** The page shows the error message in an error notice under the button..
 
 Code: `src/domain/accountOpening.ts` (`approveApplication`, `canApproveApplication`, `isPendingApplication`, `APPLICATION_APPROVER`), `src/domain/roles.ts` (`requireRole`), `src/pages/ApplicationPage.tsx` (`ApplicationPage`), `src/components/PageState.tsx` (`Locked`, `PageError`), `server/api.ts` (`createApi`, `STATUS`)
 
-Tests: `src/domain/accountOpening.test.ts`: "only lets Operations approve"; `src/domain/accountOpening.test.ts`: "refuses to approve an application twice"; `server/api.test.ts`: "refuses to approve the same application twice (409)"
+Tests: `src/domain/accountOpening.test.ts`: "only lets Operations approve"; `src/domain/accountOpening.test.ts`: "refuses to approve an application twice"; `server/api.test.ts`: "refuses to approve the same application twice (409)"; `server/api.test.ts`: "refuses application approval by Tax Operations"
 
 ### CAP-ACCOUNT-B08: The application page shows what was submitted, where it stands and its history.
 
