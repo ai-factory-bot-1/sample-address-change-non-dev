@@ -546,7 +546,7 @@ export default [
     run: async (ctx) => {
       refused(ctx, ctx.result, 'second proposal');
       const v = await getClient(ctx);
-      ctx.assert(v.addressChanges.length === 2, 'a second change was saved');
+      ctx.assert(v.addressChanges.length === 1, 'a second change was saved');
       ctx.assert(
         v.addressChanges[0].status === 'PENDING_PRINCIPAL_APPROVAL',
         'waiting change no longer waiting',
@@ -566,7 +566,7 @@ export default [
     run: async (ctx) => {
       refused(ctx, ctx.result, 'second proposal');
       const v = await getClient(ctx);
-      ctx.assert(v.addressChanges.length === 2, 'a second change was saved');
+      ctx.assert(v.addressChanges.length === 1, 'a second change was saved');
       ctx.assert(
         v.addressChanges.some((c) => c.status === 'PENDING_TAX_APPROVAL'),
         'waiting change lost',
