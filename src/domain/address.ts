@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -47,7 +46,7 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverRole(change: Pick<AddressChange, 'status'>): Role | undefined {
+export function approverRole(change: AddressChange): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
 
@@ -150,69 +149,50 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval followed by Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Approvals are sequential; the address changes only after confirmed tax review. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
-  options: { actor: Actor; now: string; taxReviewConfirmed?: boolean | undefined },
+  options: { actor: Actor; now: string },
 ): { client: Client; change: AddressChange } {
-  const { actor, now, taxReviewConfirmed } = options;
+  const { actor, now } = options;
   const approver = approverRole(change);
-  if (!approver)
+  if (!approver) {
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
-  requireRole(actor, approver, 'approve an address change');
-  if (change.clientId !== client.id)
-    throw new DomainError('CONFLICT', 'This address change belongs to another client.');
-  const taxStep = approver === 'TAX_OPERATIONS';
-  if (taxStep) {
-    const first = change.history.find(
-      (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
-    );
-    if (!first)
-      throw new DomainError('CONFLICT', 'Supervising Principal approval is required first.');
-    if (first.actor.trim().toLowerCase() === actor.name.trim().toLowerCase()) {
-      throw new DomainError(
-        'FORBIDDEN',
-        'The reviewer who gave the first approval cannot give tax approval.',
-      );
-    }
-    if (!taxReviewConfirmed)
-      throw new DomainError('VALIDATION', 'Confirm the tax document review before approving.');
   }
-  const approval = {
-    at: now,
-    actor: actor.name,
-    role: actor.role,
-    action: 'Approved',
-    detail: taxStep
-      ? 'Tax Operations approved the change and confirmed tax document review.'
-      : 'Supervising Principal approved the change.',
-  };
+  requireRole(actor, approver, 'approve an address change');
+  if (change.clientId !== client.id) {
+    throw new DomainError('CONFLICT', 'This address change belongs to another client.');
+  }
   return {
-    client: taxStep ? { ...client, effectiveAddress: change.proposedAddress } : client,
+    client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
       ...change,
-      status: taxStep ? 'EFFECTIVE' : 'PENDING_TAX_APPROVAL',
-      history: taxStep
-        ? [
-            ...change.history,
-            approval,
-            {
-              at: now,
-              actor: 'System',
-              role: 'SYSTEM',
-              action: 'Address effective',
-              detail: 'The new address is effective.',
-            },
-          ]
-        : [...change.history, approval],
+      status: 'EFFECTIVE',
+      history: [
+        ...change.history,
+        {
+          at: now,
+          actor: actor.name,
+          role: actor.role,
+          action: 'Approved',
+          detail: 'Supervising Principal approved the change.',
+        },
+        {
+          at: now,
+          actor: 'System',
+          role: 'SYSTEM',
+          action: 'Address effective',
+          detail: 'The new address is effective.',
+        },
+      ],
     },
   };
 }

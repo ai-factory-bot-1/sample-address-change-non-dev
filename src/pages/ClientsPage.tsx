@@ -10,8 +10,7 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { approverRole, formatAddress } from '../domain/address.ts';
-import { ROLE_LABELS } from '../domain/roles.ts';
+import { formatAddress } from '../domain/address.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -24,9 +23,7 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const waitingForYou = clients.some(
-    (c) => c.pendingChangeStatus && approverRole({ status: c.pendingChangeStatus }) === actor.role,
-  );
+  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -76,9 +73,9 @@ export function ClientsPage() {
                 note:
                   pending === 0
                     ? 'Nothing is waiting'
-                    : waitingForYou
-                      ? 'Some changes are waiting for you'
-                      : 'Waiting for approval',
+                    : approver
+                      ? 'Waiting for you'
+                      : 'With the Supervising Principal',
                 needsPerson: true,
               },
               {
@@ -191,13 +188,7 @@ export function ClientsPage() {
                         </td>
                         <td>
                           {client.pendingChangeStatus ? (
-                            <>
-                              <StatusBadge status={client.pendingChangeStatus} />
-                              <span className="cell-sub">
-                                Waiting for{' '}
-                                {ROLE_LABELS[approverRole({ status: client.pendingChangeStatus })!]}
-                              </span>
-                            </>
+                            <StatusBadge status={client.pendingChangeStatus} />
                           ) : (
                             <span className="cell-sub">None open</span>
                           )}
