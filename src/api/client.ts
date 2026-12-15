@@ -48,6 +48,9 @@ export const api = {
   approveAddressChange: (changeId: string, actor: Actor) =>
     request<ClientView>(`/api/address-changes/${id(changeId)}/approve`, { actor }),
 
+  approveAddressChangeTax: (changeId: string, actor: Actor) =>
+    request<ClientView>(`/api/address-changes/${id(changeId)}/tax-approve`, { actor }),
+
   listApplications: () => request<ApplicationsResponse>('/api/applications'),
   getApplication: (applicationId: string) =>
     request<ApplicationResponse>(`/api/applications/${id(applicationId)}`),
