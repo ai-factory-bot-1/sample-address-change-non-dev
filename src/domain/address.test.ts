@@ -102,16 +102,41 @@ describe('approveAddressChange', () => {
     expect(canApproveAddressChange(pending.change, advisor)).toBe(false);
   });
 
-  it('makes the new address effective when the Supervising Principal approves', () => {
+  it('holds the address until Tax Operations approves', () => {
     const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
-    expect(result.change.status).toBe('EFFECTIVE');
-    expect(result.client.effectiveAddress).toEqual(newYork);
-    expect(result.change.history.map((e) => e.action)).toEqual([
+    expect(result.change.status).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
+    expect(result.client.effectiveAddress).toEqual(client.effectiveAddress);
+    const completed = approveAddressChange(result.client, result.change, {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+      now,
+      step: 'tax',
+    });
+    expect(completed.client.effectiveAddress).toEqual(newYork);
+    expect(completed.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
       'Approved',
+      'Approved',
       'Address effective',
     ]);
+  });
+
+  it('rejects an unnamed principal and a repeated reviewer', () => {
+    expect(() =>
+      approveAddressChange(pending.client, pending.change, {
+        actor: { ...principal, name: 'Other' },
+        now,
+      }),
+    ).toThrow(/named demo/);
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    expect(() =>
+      approveAddressChange(first.client, first.change, {
+        actor: { name: principal.name, role: 'TAX_OPERATIONS' },
+        now,
+        step: 'tax',
+      }),
+    ).toThrow(/different reviewer/);
+    expect(first.change.history).toHaveLength(pending.change.history.length + 1);
   });
 
   it('only lets a Supervising Principal approve', () => {

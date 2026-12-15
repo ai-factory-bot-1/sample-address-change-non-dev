@@ -71,7 +71,7 @@ function errorResponse(error: unknown): ApiResponse {
     };
     return { status: STATUS[error.code], body };
   }
-  console.error(error);
+  console.error('Unexpected API error.');
   return {
     status: 500,
     body: { error: { code: 'INTERNAL', message: 'Something went wrong. Try again.' } },
@@ -153,8 +153,8 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
     },
     {
       method: 'POST',
-      pattern: /^\/api\/address-changes\/([\w-]+)\/approve$/,
-      run: async ([changeId], raw) => {
+      pattern: /^\/api\/address-changes\/([\w-]+)\/(approve|tax-approve)$/,
+      run: async ([changeId, action], raw) => {
         const actor = readActor(raw);
         const view = await store.mutate((db) => {
           const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
@@ -166,6 +166,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           const result = approveAddressChange(client, change, {
             actor,
             now: clock().toISOString(),
+            step: action === 'tax-approve' ? 'tax' : 'principal',
           });
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;

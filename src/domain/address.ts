@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
+import { DEMO_USERS, requireRole } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,6 +38,7 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_OPERATIONS_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -156,26 +157,50 @@ export function proposeAddressChange(
   };
 }
 
-/** The Supervising Principal approves a pending state change; the new address becomes effective. */
+/** Record one approval, making the address effective only after Tax Operations review. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
-  options: { actor: Actor; now: string },
+  options: { actor: Actor; now: string; step?: 'principal' | 'tax' },
 ): { client: Client; change: AddressChange } {
-  const { actor, now } = options;
-  const approver = approverRole(change);
-  if (!approver) {
-    throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
+  const { actor, now, step = 'principal' } = options;
+  const role = step === 'principal' ? 'SUPERVISING_PRINCIPAL' : 'TAX_OPERATIONS';
+  requireRole(actor, role, 'approve an address change');
+  const expected =
+    step === 'principal' ? 'PENDING_PRINCIPAL_APPROVAL' : 'PENDING_TAX_OPERATIONS_APPROVAL';
+  if (change.status !== expected) {
+    throw new DomainError(
+      'CONFLICT',
+      `This address change is not waiting for ${step === 'principal' ? 'Supervising Principal' : 'Tax Operations'} approval.`,
+    );
   }
-  requireRole(actor, approver, 'approve an address change');
+  if (step === 'principal' && actor.name !== DEMO_USERS.SUPERVISING_PRINCIPAL.name) {
+    throw new DomainError(
+      'FORBIDDEN',
+      'First approval requires the named demo Supervising Principal.',
+    );
+  }
+  if (step === 'tax') {
+    const first = change.history.find(
+      (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
+    );
+    if (!first)
+      throw new DomainError('CONFLICT', 'Supervising Principal approval is required first.');
+    if (first.actor.trim().toLowerCase() === actor.name.trim().toLowerCase()) {
+      throw new DomainError(
+        'FORBIDDEN',
+        'Tax Operations must be a different reviewer from the Supervising Principal.',
+      );
+    }
+  }
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
   return {
-    client: { ...client, effectiveAddress: change.proposedAddress },
+    client: step === 'tax' ? { ...client, effectiveAddress: change.proposedAddress } : client,
     change: {
       ...change,
-      status: 'EFFECTIVE',
+      status: step === 'tax' ? 'EFFECTIVE' : 'PENDING_TAX_OPERATIONS_APPROVAL',
       history: [
         ...change.history,
         {
@@ -183,15 +208,22 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
+          detail:
+            step === 'principal'
+              ? 'Supervising Principal approved the change. Waiting for Tax Operations.'
+              : 'Tax Operations approved the change.',
         },
-        {
-          at: now,
-          actor: 'System',
-          role: 'SYSTEM',
-          action: 'Address effective',
-          detail: 'The new address is effective.',
-        },
+        ...(step === 'tax'
+          ? [
+              {
+                at: now,
+                actor: 'System',
+                role: 'SYSTEM' as const,
+                action: 'Address effective',
+                detail: 'The new address is effective.',
+              },
+            ]
+          : []),
       ],
     },
   };
