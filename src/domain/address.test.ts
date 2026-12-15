@@ -121,8 +121,8 @@ describe('approveAddressChange', () => {
       'Sent for approval',
       'Approved',
       'Sent for tax review',
-      'Approved',
       'Address effective',
+      'Approved',
     ]);
   });
 

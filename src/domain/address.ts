@@ -207,17 +207,17 @@ export function approveAddressChange(
         ...change.history,
         {
           at: now,
-          actor: actor.name,
-          role: actor.role,
-          action: 'Approved',
-          detail: 'Tax Operations approved the change.',
-        },
-        {
-          at: now,
           actor: 'System',
           role: 'SYSTEM',
           action: 'Address effective',
           detail: 'The new address is effective.',
+        },
+        {
+          at: now,
+          actor: actor.name,
+          role: actor.role,
+          action: 'Approved',
+          detail: 'Tax Operations approved the change.',
         },
       ],
     },
@@ -239,7 +239,7 @@ export function rejectAddressChange(
   }
   if (!reason) {
     throw new DomainError('VALIDATION', 'Check the highlighted fields.', {
-      reason: 'Enter a reason',
+      reason: 'A reason is required',
     });
   }
   if (reason.length > MAX_REFUSAL_REASON) {
