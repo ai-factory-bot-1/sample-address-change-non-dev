@@ -1,4 +1,10 @@
-import type { AccountApplicationDraft, Actor, Address, FieldErrors } from '../domain/types.ts';
+import type {
+  AccountApplicationDraft,
+  Actor,
+  Address,
+  FieldErrors,
+  RequestDetails,
+} from '../domain/types.ts';
 import type {
   ApiErrorBody,
   ApplicationResponse,
@@ -43,8 +49,17 @@ const id = encodeURIComponent;
 export const api = {
   listClients: () => request<ClientsResponse>('/api/clients'),
   getClient: (clientId: string) => request<ClientView>(`/api/clients/${id(clientId)}`),
-  proposeAddressChange: (clientId: string, actor: Actor, proposedAddress: Address) =>
-    request<ClientView>(`/api/clients/${id(clientId)}/address-changes`, { actor, proposedAddress }),
+  proposeAddressChange: (
+    clientId: string,
+    actor: Actor,
+    proposedAddress: Address,
+    requestDetails?: RequestDetails,
+  ) =>
+    request<ClientView>(`/api/clients/${id(clientId)}/address-changes`, {
+      actor,
+      proposedAddress,
+      requestDetails,
+    }),
   approveAddressChange: (changeId: string, actor: Actor) =>
     request<ClientView>(`/api/address-changes/${id(changeId)}/approve`, { actor }),
 

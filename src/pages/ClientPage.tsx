@@ -4,7 +4,7 @@ import type { ClientView } from '../api/contract.ts';
 import { useResource } from '../api/useResource.ts';
 import { AddressFields, EMPTY_ADDRESS } from '../components/AddressFields.tsx';
 import { Avatar } from '../components/Avatar.tsx';
-import { useFocusFirstError } from '../components/Field.tsx';
+import { Checkbox, Field, Select, useFocusFirstError } from '../components/Field.tsx';
 import { History } from '../components/History.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -21,7 +21,7 @@ import {
   isPending,
 } from '../domain/address.ts';
 import { ROLE_LABELS } from '../domain/roles.ts';
-import type { Address, AddressChange, FieldErrors } from '../domain/types.ts';
+import type { Address, AddressChange, FieldErrors, RequestDetails } from '../domain/types.ts';
 import { formatDate, formatDateTime } from '../format.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
@@ -103,8 +103,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
               <p className="card-foot pending-note">
                 <i className="dot" aria-hidden="true" />
                 <span>
-                  Change <span className="code">{pending.id}</span> is waiting for approval. This
-                  address stays in effect until then.
+                  Change <span className="code">{pending.id}</span> is waiting for{' '}
+                  {approverLabel(pending)} approval. This address stays in effect until then.
                 </span>
               </p>
             )}
@@ -148,6 +148,11 @@ function AddressChangeForm({
 }) {
   const { actor } = useSession();
   const [address, setAddress] = useState<Address>(EMPTY_ADDRESS);
+  const [requestDetails, setRequestDetails] = useState<RequestDetails>({
+    requestor: 'CLIENT',
+    channel: 'PHONE',
+    phoneConfirmed: false,
+  });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -181,7 +186,7 @@ function AddressChangeForm({
     setErrors({});
     setError(undefined);
     try {
-      const view = await api.proposeAddressChange(clientId, actor, address);
+      const view = await api.proposeAddressChange(clientId, actor, address, requestDetails);
       const latest = view.addressChanges[0];
       setAddress(EMPTY_ADDRESS);
       toast(latest?.status === 'EFFECTIVE' ? 'Address updated' : `Change ${latest?.id} submitted`);
@@ -201,9 +206,9 @@ function AddressChangeForm({
 
   // Tells the advisor what will happen before they submit. The rule itself is in domain/address.ts.
   const route = !address.state
-    ? 'A move to another state needs Supervising Principal approval.'
+    ? 'A move to another state needs Supervising Principal approval followed by Tax Operations approval.'
     : changesState(current, address)
-      ? `Moves from ${current.state} to ${address.state}. This change waits for approval before it takes effect.`
+      ? `Moves from ${current.state} to ${address.state}. This change needs Supervising Principal approval followed by Tax Operations approval before it takes effect.`
       : `Stays in ${current.state}. This change takes effect as soon as you submit.`;
 
   return (
@@ -229,6 +234,46 @@ function AddressChangeForm({
           errors={errors}
           errorPath="proposedAddress"
         />
+        <Field id="requestor" label="Requested by">
+          <Select
+            id="requestor"
+            value={requestDetails.requestor}
+            onChange={(event) =>
+              setRequestDetails({
+                ...requestDetails,
+                requestor: event.target.value as RequestDetails['requestor'],
+              })
+            }
+          >
+            <option value="CLIENT">Client</option>
+            <option value="ADVISOR">Advisor on client's behalf</option>
+          </Select>
+        </Field>
+        <Field id="channel" label="Request received by">
+          <Select
+            id="channel"
+            value={requestDetails.channel}
+            onChange={(event) =>
+              setRequestDetails({
+                ...requestDetails,
+                channel: event.target.value as RequestDetails['channel'],
+              })
+            }
+          >
+            <option value="PHONE">Phone</option>
+            <option value="SIGNED_FORM">Signed form</option>
+            <option value="CLIENT_PORTAL">Client portal</option>
+            <option value="EMAIL">Email</option>
+          </Select>
+        </Field>
+        {requestDetails.channel === 'EMAIL' && (
+          <Checkbox
+            id="phone-confirmed"
+            label="Client confirmed by phone"
+            checked={requestDetails.phoneConfirmed}
+            onChange={(phoneConfirmed) => setRequestDetails({ ...requestDetails, phoneConfirmed })}
+          />
+        )}
         <p className="route-hint" aria-live="polite">
           <Icon name="info" />
           <span>{route}</span>
@@ -255,7 +300,12 @@ function approverLabel(change: AddressChange): string {
  */
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
-  const approval = change.history.filter((event) => event.action === 'Approved').at(-1);
+  const principalApproval = change.history.find(
+    (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
+  );
+  const taxApproval = change.history.find(
+    (event) => event.action === 'Approved' && event.role === 'TAX_OPERATIONS',
+  );
   const last = change.history[change.history.length - 1];
   const steps: Step[] = [
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
@@ -263,8 +313,28 @@ function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   if (change.changesState) {
     steps.push({
       label: 'Principal approval',
-      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
-      state: waiting ? 'current' : 'done',
+      caption:
+        principalApproval?.actor ??
+        (canApprove && change.status === 'PENDING_PRINCIPAL_APPROVAL'
+          ? 'Needs you'
+          : 'Waiting for Supervising Principal'),
+      state: principalApproval || !waiting ? 'done' : 'current',
+    });
+    steps.push({
+      label: 'Tax Operations approval',
+      caption:
+        taxApproval?.actor ??
+        (change.status === 'PENDING_TAX_APPROVAL'
+          ? canApprove
+            ? 'Needs you'
+            : 'Waiting for Tax Operations'
+          : 'After Principal approval'),
+      state:
+        taxApproval || !waiting
+          ? 'done'
+          : change.status === 'PENDING_TAX_APPROVAL'
+            ? 'current'
+            : 'upcoming',
     });
   }
   steps.push({
@@ -327,8 +397,31 @@ function AddressChangeCard({
             </h3>
           </div>
           <p className="meta">
-            Requested by {change.requestedBy} · {formatDateTime(change.requestedAt)}
+            Entered by {change.requestedBy} · {formatDateTime(change.requestedAt)}
           </p>
+          {change.requestDetails && (
+            <p className="meta">
+              Requested by{' '}
+              {change.requestDetails.requestor === 'CLIENT'
+                ? 'Client'
+                : "Advisor on client's behalf"}{' '}
+              ·{' '}
+              {
+                {
+                  PHONE: 'Phone',
+                  SIGNED_FORM: 'Signed form',
+                  CLIENT_PORTAL: 'Client portal',
+                  EMAIL: 'Email',
+                }[change.requestDetails.channel]
+              }
+              {change.requestDetails.channel === 'EMAIL'
+                ? change.requestDetails.phoneConfirmed
+                  ? ' · Client confirmed by phone'
+                  : ' · Phone confirmation not recorded'
+                : ''}
+            </p>
+          )}
+          {waiting && <p className="meta">Waiting for {approverLabel(change)} approval</p>}
         </div>
         <StatusBadge status={change.status} />
       </header>
@@ -370,7 +463,11 @@ function AddressChangeCard({
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">The new address takes effect as soon as you approve.</p>
+                <p className="body-sm">
+                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'The change will then wait for Tax Operations approval.'
+                    : 'The new address takes effect as soon as you approve.'}
+                </p>
               </div>
               <button
                 className="btn btn-primary"

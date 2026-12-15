@@ -34,7 +34,17 @@ const actorSchema = z.object({
   role: z.enum(Object.keys(ROLE_LABELS) as [Role, ...Role[]]),
 });
 
-const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
+const proposeBodySchema = z.object({
+  actor: actorSchema,
+  proposedAddress: addressSchema,
+  requestDetails: z
+    .object({
+      requestor: z.enum(['CLIENT', 'ADVISOR']),
+      channel: z.enum(['PHONE', 'SIGNED_FORM', 'CLIENT_PORTAL', 'EMAIL']),
+      phoneConfirmed: z.boolean(),
+    })
+    .optional(),
+});
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -130,7 +140,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       run: async ([clientId], raw) => {
         const actor = readActor(raw);
         requireRole(actor, 'ADVISOR', 'propose an address change');
-        const { proposedAddress } = parse(proposeBodySchema, raw);
+        const { proposedAddress, requestDetails } = parse(proposeBodySchema, raw);
         const view = await store.mutate((db) => {
           const index = db.clients.findIndex((c) => c.id === clientId);
           const client = db.clients[index];
@@ -142,6 +152,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           const result = proposeAddressChange(client, proposedAddress, hasPending, {
             id: `AC-${pad(db.counters.addressChange)}`,
             actor,
+            ...(requestDetails && { requestDetails }),
             now: clock().toISOString(),
           });
           db.clients[index] = result.client;
