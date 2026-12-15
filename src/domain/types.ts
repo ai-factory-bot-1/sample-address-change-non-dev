@@ -1,7 +1,7 @@
 // Data model shared by the UI (src/) and the API (server/).
 
 /** Who is using the app. The demo has no login: the role is picked in the top bar. */
-export type Role = 'ADVISOR' | 'SUPERVISING_PRINCIPAL' | 'OPERATIONS';
+export type Role = 'ADVISOR' | 'SUPERVISING_PRINCIPAL' | 'OPERATIONS' | 'TAX_OPERATIONS';
 
 export interface Actor {
   name: string;
@@ -40,7 +40,11 @@ export interface Client {
   openedAt: string;
 }
 
-export type AddressChangeStatus = 'PENDING_PRINCIPAL_APPROVAL' | 'EFFECTIVE';
+export type AddressChangeStatus =
+  'PENDING_PRINCIPAL_APPROVAL' | 'PENDING_TAX_APPROVAL' | 'EFFECTIVE' | 'REFUSED';
+
+/** How a change request reached the firm. */
+export type RequestChannel = 'PHONE' | 'SIGNED_FORM' | 'CLIENT_PORTAL' | 'EMAIL';
 
 export interface AddressChange {
   id: string;
@@ -54,6 +58,13 @@ export interface AddressChange {
   status: AddressChangeStatus;
   requestedBy: string;
   requestedAt: string;
+  /** Who asked for the change. */
+  requestedFor: string;
+  channel: RequestChannel;
+  /** True when an email request was confirmed with the client by phone. */
+  phoneConfirmed: boolean;
+  /** Why Tax Operations refused the change. */
+  refusalReason?: string;
   history: AuditEvent[];
 }
 

@@ -6,6 +6,7 @@ import {
   canApproveAddressChange,
   changesState,
   proposeAddressChange,
+  refuseAddressChange,
 } from './address.ts';
 import { DEMO_USERS } from './roles.ts';
 import type { Client } from './types.ts';
@@ -27,6 +28,8 @@ const client: Client = {
 const newYork = { line1: '200 Park Avenue', city: 'New York', state: 'NY', postalCode: '10166' };
 const trenton = { line1: '1 State Street', city: 'Trenton', state: 'NJ', postalCode: '08608' };
 const now = '2026-11-23T15:00:00.000Z';
+const source = { requestedFor: 'Jordan Lee', channel: 'PHONE' as const, phoneConfirmed: false };
+const taxOps = DEMO_USERS.TAX_OPERATIONS;
 const advisor = DEMO_USERS.ADVISOR;
 const principal = DEMO_USERS.SUPERVISING_PRINCIPAL;
 
@@ -49,7 +52,7 @@ describe('address validation', () => {
 
 describe('proposeAddressChange', () => {
   it('makes a same-state address effective immediately', () => {
-    const result = proposeAddressChange(client, trenton, false, {
+    const result = proposeAddressChange(client, trenton, false, source, {
       id: 'AC-1',
       actor: advisor,
       now,
@@ -60,7 +63,7 @@ describe('proposeAddressChange', () => {
   });
 
   it('holds a change of state for Supervising Principal approval and flags tax documents', () => {
-    const result = proposeAddressChange(client, newYork, false, {
+    const result = proposeAddressChange(client, newYork, false, source, {
       id: 'AC-1',
       actor: advisor,
       now,
@@ -72,29 +75,39 @@ describe('proposeAddressChange', () => {
 
   it('only lets an Advisor propose a change', () => {
     expect(() =>
-      proposeAddressChange(client, trenton, false, { id: 'AC-1', actor: principal, now }),
+      proposeAddressChange(client, trenton, false, source, { id: 'AC-1', actor: principal, now }),
     ).toThrow('You need the Advisor role to propose an address change.');
   });
 
   it('rejects a change to the address the client already has', () => {
     expect(() =>
-      proposeAddressChange(client, { ...client.effectiveAddress, city: ' princeton ' }, false, {
-        id: 'AC-1',
-        actor: advisor,
-        now,
-      }),
+      proposeAddressChange(
+        client,
+        { ...client.effectiveAddress, city: ' princeton ' },
+        false,
+        source,
+        {
+          id: 'AC-1',
+          actor: advisor,
+          now,
+        },
+      ),
     ).toThrow('This is already the client’s mailing address.');
   });
 
   it('refuses a second change while one is pending', () => {
     expect(() =>
-      proposeAddressChange(client, trenton, true, { id: 'AC-2', actor: advisor, now }),
+      proposeAddressChange(client, trenton, true, source, { id: 'AC-2', actor: advisor, now }),
     ).toThrow(/already has an address change/);
   });
 });
 
 describe('approveAddressChange', () => {
-  const pending = proposeAddressChange(client, newYork, false, { id: 'AC-1', actor: advisor, now });
+  const pending = proposeAddressChange(client, newYork, false, source, {
+    id: 'AC-1',
+    actor: advisor,
+    now,
+  });
 
   it('names the Supervising Principal as the approver of a pending move', () => {
     expect(approverRole(pending.change)).toBe('SUPERVISING_PRINCIPAL');
@@ -103,12 +116,16 @@ describe('approveAddressChange', () => {
   });
 
   it('makes the new address effective when the Supervising Principal approves', () => {
-    const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    expect(first.change.status).toBe('PENDING_TAX_APPROVAL');
+    expect(first.client.effectiveAddress).toEqual(client.effectiveAddress);
+    const result = approveAddressChange(first.client, first.change, { actor: taxOps, now });
     expect(result.change.status).toBe('EFFECTIVE');
     expect(result.client.effectiveAddress).toEqual(newYork);
     expect(result.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
+      'Approved',
       'Approved',
       'Address effective',
     ]);
@@ -121,12 +138,53 @@ describe('approveAddressChange', () => {
   });
 
   it('refuses to approve a change twice', () => {
-    const approved = approveAddressChange(pending.client, pending.change, {
-      actor: principal,
-      now,
-    });
+    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+    const approved = approveAddressChange(first.client, first.change, { actor: taxOps, now });
     expect(() =>
       approveAddressChange(approved.client, approved.change, { actor: principal, now }),
     ).toThrow(/not waiting/);
+  });
+});
+
+describe('refuseAddressChange', () => {
+  const pending = proposeAddressChange(client, newYork, false, source, {
+    id: 'AC-1',
+    actor: advisor,
+    now,
+  });
+  const waiting = approveAddressChange(pending.client, pending.change, { actor: principal, now });
+
+  it('refuses with a reason and keeps the history', () => {
+    const refused = refuseAddressChange(waiting.change, { actor: taxOps, now, reason: 'Bad' });
+    expect(refused.status).toBe('REFUSED');
+    expect(refused.refusalReason).toBe('Bad');
+    expect(refused.history).toHaveLength(waiting.change.history.length + 1);
+  });
+
+  it('needs a reason of at most 200 characters, from Tax Operations, at the right step', () => {
+    const run =
+      (actor = taxOps, reason = 'x', change = waiting.change) =>
+      () =>
+        refuseAddressChange(change, { actor, now, reason });
+    expect(run(taxOps, '')).toThrow('Enter a reason');
+    expect(run(taxOps, 'x'.repeat(201))).toThrow('shorter');
+    expect(run(advisor)).toThrow(/Tax Operations role/);
+    expect(run(taxOps, 'x', pending.change)).toThrow(/not waiting for Tax Operations/);
+  });
+
+  it('requires phone confirmation for an email request', () => {
+    expect(() =>
+      proposeAddressChange(
+        client,
+        newYork,
+        false,
+        { ...source, channel: 'EMAIL' },
+        {
+          id: 'AC-1',
+          actor: advisor,
+          now,
+        },
+      ),
+    ).toThrow(/phone/);
   });
 });

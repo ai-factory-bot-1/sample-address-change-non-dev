@@ -14,13 +14,15 @@ import {
 } from '../src/domain/accountOpening.ts';
 import {
   addressSchema,
+  CHANNEL_LABELS,
   approveAddressChange,
   isPending,
   proposeAddressChange,
+  refuseAddressChange,
 } from '../src/domain/address.ts';
 import { DomainError } from '../src/domain/errors.ts';
 import { requireRole, ROLE_LABELS } from '../src/domain/roles.ts';
-import type { Actor, Db, Role } from '../src/domain/types.ts';
+import type { Actor, Db, RequestChannel, Role } from '../src/domain/types.ts';
 import { toFieldErrors } from '../src/domain/validation.ts';
 import type { JsonStore } from './store.ts';
 
@@ -34,7 +36,15 @@ const actorSchema = z.object({
   role: z.enum(Object.keys(ROLE_LABELS) as [Role, ...Role[]]),
 });
 
-const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
+const proposeBodySchema = z.object({
+  actor: actorSchema,
+  proposedAddress: addressSchema,
+  requestedFor: z.string().trim().min(1, 'Enter who asked for the change').max(80),
+  channel: z.enum(Object.keys(CHANNEL_LABELS) as [RequestChannel, ...RequestChannel[]], {
+    error: 'Choose how the request arrived',
+  }),
+  phoneConfirmed: z.boolean().optional().default(false),
+});
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -130,7 +140,10 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       run: async ([clientId], raw) => {
         const actor = readActor(raw);
         requireRole(actor, 'ADVISOR', 'propose an address change');
-        const { proposedAddress } = parse(proposeBodySchema, raw);
+        const { proposedAddress, requestedFor, channel, phoneConfirmed } = parse(
+          proposeBodySchema,
+          raw,
+        );
         const view = await store.mutate((db) => {
           const index = db.clients.findIndex((c) => c.id === clientId);
           const client = db.clients[index];
@@ -139,11 +152,17 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
             (c) => c.clientId === client.id && isPending(c),
           );
           db.counters.addressChange += 1;
-          const result = proposeAddressChange(client, proposedAddress, hasPending, {
-            id: `AC-${pad(db.counters.addressChange)}`,
-            actor,
-            now: clock().toISOString(),
-          });
+          const result = proposeAddressChange(
+            client,
+            proposedAddress,
+            hasPending,
+            { requestedFor, channel, phoneConfirmed },
+            {
+              id: `AC-${pad(db.counters.addressChange)}`,
+              actor,
+              now: clock().toISOString(),
+            },
+          );
           db.clients[index] = result.client;
           db.addressChanges.push(result.change);
           return clientView(db, client.id);
@@ -170,6 +189,26 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
           return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/refuse$/,
+      run: async ([changeId], raw) => {
+        const actor = readActor(raw);
+        const reason = (raw as { reason?: unknown }).reason;
+        const view = await store.mutate((db) => {
+          const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
+          const change = db.addressChanges[changeIndex];
+          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          db.addressChanges[changeIndex] = refuseAddressChange(change, {
+            actor,
+            now: clock().toISOString(),
+            reason,
+          });
+          return clientView(db, change.clientId);
         });
         return { status: 200, body: view };
       },

@@ -78,6 +78,9 @@
       "status": "EFFECTIVE",
       "requestedBy": "Alex Morgan",
       "requestedAt": "2026-08-14T13:20:00.000Z",
+      "requestedFor": "Jordan Lee",
+      "channel": "SIGNED_FORM",
+      "phoneConfirmed": false,
       "history": [
         {
           "at": "2026-08-14T13:20:00.000Z",
