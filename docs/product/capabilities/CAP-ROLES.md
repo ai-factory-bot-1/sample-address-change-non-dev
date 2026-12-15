@@ -1,7 +1,7 @@
 ---
 id: CAP-ROLES
 title: Acting-as role selection
-description: There is no login. Users pick Advisor, Supervising Principal, Operations or Tax Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
+description: There is no login. Users pick Advisor, Supervising Principal or Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
 sources:
   - server/api.ts
   - src/components/Shell.tsx
@@ -10,14 +10,14 @@ sources:
   - src/session.tsx
 behaviors:
   - id: CAP-ROLES-B01
-    description: 'The system shows an "Acting as" picker in the top bar with four roles: Advisor, Supervising Principal, Operations and Tax Operations.'
+    description: 'The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.'
     criteria:
       - given: Any page is open
         when: The user looks at the top bar
-        then: A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal, Operations and Tax Operations.
+        then: A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations.
       - given: The picker is shown
         when: The user opens it
-        then: The option labels come from the role label table and the current role is selected.
+        then: The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected.
     evidence:
       code:
         - path: src/components/Shell.tsx
@@ -107,14 +107,11 @@ behaviors:
           name: lets Operations approve a submitted application and adds the client
     provenance: inferred
   - id: CAP-ROLES-B05
-    description: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed made-up demo user, and the Tax Operations user is distinct from the others.
+    description: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
     criteria:
-      - given: The role is Advisor, Supervising Principal, Operations or Tax Operations
+      - given: The role is Advisor, Supervising Principal or Operations
         when: The top bar renders
-        then: The user chip shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Reed respectively, with an initials avatar.
-      - given: The role is Tax Operations
-        when: The top bar renders
-        then: The user shown is not the demo Supervising Principal or the demo Operations user.
+        then: The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -169,9 +166,9 @@ behaviors:
   - id: CAP-ROLES-B07
     description: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
     criteria:
-      - given: A POST body has an actor with an empty name or a role that is not one of the four known roles
+      - given: A POST body has an actor with an empty name or a role that is not one of the three
         when: The API parses the request
-        then: It answers 400 VALIDATION with the message "Check the highlighted fields.".
+        then: It answers 400 VALIDATION with the message "Check the highlighted fields."
       - given: A POST body has an actor with a trimmed name of 1 to 80 characters and a known role
         when: The API parses the request
         then: The actor is accepted.
@@ -207,7 +204,7 @@ behaviors:
 
 # Acting-as role selection
 
-There is no login. Users pick Advisor, Supervising Principal, Operations or Tax Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
+There is no login. Users pick Advisor, Supervising Principal or Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
 
 ## Purpose
 
@@ -215,10 +212,10 @@ Lets demo users act as an Advisor, a Supervising Principal or Operations without
 
 ## Behaviors
 
-### CAP-ROLES-B01: The system shows an "Acting as" picker in the top bar with four roles: Advisor, Supervising Principal, Operations and Tax Operations.
+### CAP-ROLES-B01: The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.
 
-- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal, Operations and Tax Operations..
-- **Given** The picker is shown, **when** The user opens it, **then** The option labels come from the role label table and the current role is selected..
+- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations..
+- **Given** The picker is shown, **when** The user opens it, **then** The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected..
 
 Code: `src/components/Shell.tsx` (`Shell`), `src/domain/roles.ts` (`ROLE_LABELS`), `src/session.tsx` (`useSession`)
 
@@ -251,10 +248,9 @@ Code: `src/session.tsx` (`ActorProvider`, `SessionContext`, `useSession`, `Sessi
 
 Tests: `src/App.test.tsx`: "sends a move to another state for approval, then applies it once approved"; `src/App.test.tsx`: "lets Operations approve a submitted application and adds the client"
 
-### CAP-ROLES-B05: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed made-up demo user, and the Tax Operations user is distinct from the others.
+### CAP-ROLES-B05: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
 
-- **Given** The role is Advisor, Supervising Principal, Operations or Tax Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Reed respectively, with an initials avatar..
-- **Given** The role is Tax Operations, **when** The top bar renders, **then** The user shown is not the demo Supervising Principal or the demo Operations user..
+- **Given** The role is Advisor, Supervising Principal or Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar..
 
 Code: `src/domain/roles.ts` (`DEMO_USERS`), `src/components/Shell.tsx` (`Shell`), `src/session.tsx` (`ActorProvider`)
 
@@ -272,7 +268,7 @@ Tests: `server/api.test.ts`: "rejects an approval from the wrong role with 403";
 
 ### CAP-ROLES-B07: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
 
-- **Given** A POST body has an actor with an empty name or a role that is not one of the four known roles, **when** The API parses the request, **then** It answers 400 VALIDATION with the message "Check the highlighted fields."..
+- **Given** A POST body has an actor with an empty name or a role that is not one of the three, **when** The API parses the request, **then** It answers 400 VALIDATION with the message "Check the highlighted fields.".
 - **Given** A POST body has an actor with a trimmed name of 1 to 80 characters and a known role, **when** The API parses the request, **then** The actor is accepted..
 
 Code: `server/api.ts` (`actorSchema`, `actorBodySchema`, `parse`, `createApi`), `src/domain/roles.ts` (`ROLE_LABELS`)
@@ -289,8 +285,8 @@ Tests: none yet
 
 ## Business rules
 
-- There are exactly four roles: ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal), OPERATIONS (Operations) and TAX_OPERATIONS (Tax Operations).
-- Each role has one made-up demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations), Taylor Reed (Tax Operations).
+- There are exactly three roles: ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal) and OPERATIONS (Operations).
+- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations).
 - The default role is Advisor.
 - The role is kept in local storage under advisor-workstation.role. The sidebar-collapsed setting in Shell uses a separate key and is not part of this capability.
 - Pages and the domain ask which role may act (requireRole, canApprove… helpers) and do not compare roles themselves. Those checks live in other capabilities.
