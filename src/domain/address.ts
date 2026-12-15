@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole, ROLE_LABELS } from './roles.ts';
+import { requireRole } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -76,7 +75,7 @@ export function changesState(current: Address, proposed: Address): boolean {
 /**
  * An advisor proposes a new mailing address for a client.
  * - Same state: the new address is effective immediately.
- * - Different state: the change waits for Supervising Principal then Tax Operations approval, and the
+ * - Different state: the change waits for Supervising Principal approval, and the
  *   state tax documents are flagged for the reviewer.
  */
 export function proposeAddressChange(
@@ -150,7 +149,7 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal, then Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
@@ -172,27 +171,6 @@ export function approveAddressChange(
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
-  const approvedEvent = {
-    at: now,
-    actor: actor.name,
-    role: actor.role,
-    action: 'Approved',
-    detail: `${ROLE_LABELS[approver]} approved the change.`,
-  };
-  if (change.status === 'PENDING_PRINCIPAL_APPROVAL') {
-    return {
-      client,
-      change: {
-        ...change,
-        status: 'PENDING_TAX_APPROVAL',
-        history: [...change.history, approvedEvent],
-      },
-    };
-  }
-  const first = change.history.find((e) => e.action === 'Approved');
-  if (first && first.actor === actor.name) {
-    throw new DomainError('CONFLICT', 'A different person must give the second approval.');
-  }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
@@ -200,7 +178,13 @@ export function approveAddressChange(
       status: 'EFFECTIVE',
       history: [
         ...change.history,
-        approvedEvent,
+        {
+          at: now,
+          actor: actor.name,
+          role: actor.role,
+          action: 'Approved',
+          detail: 'Supervising Principal approved the change.',
+        },
         {
           at: now,
           actor: 'System',
