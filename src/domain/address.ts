@@ -11,7 +11,7 @@ export const US_STATES = [
   'WV', 'WI', 'WY',
 ] as const;
 
-/** Documents flagged for reviewers when a client moves to another state. */
+/** Documents flagged for the Supervising Principal when a client moves to another state. */
 export const STATE_CHANGE_DOCUMENTS = [
   'State tax residency certification',
   'State withholding election form',
@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -47,12 +46,8 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverForStatus(status: AddressChangeStatus): Role | undefined {
-  return APPROVER_FOR_STATUS[status];
-}
-
 export function approverRole(change: AddressChange): Role | undefined {
-  return approverForStatus(change.status);
+  return APPROVER_FOR_STATUS[change.status];
 }
 
 /** True when `actor` is the one who can approve this change now. */
@@ -80,8 +75,8 @@ export function changesState(current: Address, proposed: Address): boolean {
 /**
  * An advisor proposes a new mailing address for a client.
  * - Same state: the new address is effective immediately.
- * - Different state: the change waits for Supervising Principal and then Tax Operations
- *   approval, and the state tax documents are flagged for review.
+ * - Different state: the change waits for Supervising Principal approval, and the
+ *   state tax documents are flagged for the reviewer.
  */
 export function proposeAddressChange(
   client: Client,
@@ -154,14 +149,14 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval followed by Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Record each approval in order; only the second makes the address effective. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -176,21 +171,11 @@ export function approveAddressChange(
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
-  if (
-    change.history.some(
-      (event) =>
-        event.action === 'Approved' &&
-        event.actor.trim().toLowerCase() === actor.name.trim().toLowerCase(),
-    )
-  ) {
-    throw new DomainError('CONFLICT', 'The second approval requires a different reviewer name.');
-  }
-  const final = actor.role === 'TAX_OPERATIONS';
   return {
-    client: final ? { ...client, effectiveAddress: change.proposedAddress } : client,
+    client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
       ...change,
-      status: final ? 'EFFECTIVE' : 'PENDING_TAX_APPROVAL',
+      status: 'EFFECTIVE',
       history: [
         ...change.history,
         {
@@ -198,21 +183,15 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: final
-            ? 'Tax Operations approved the change.'
-            : 'Supervising Principal approved the change.',
+          detail: 'Supervising Principal approved the change.',
         },
-        ...(final
-          ? [
-              {
-                at: now,
-                actor: 'System',
-                role: 'SYSTEM' as const,
-                action: 'Address effective',
-                detail: 'The new address is effective.',
-              },
-            ]
-          : []),
+        {
+          at: now,
+          actor: 'System',
+          role: 'SYSTEM',
+          action: 'Address effective',
+          detail: 'The new address is effective.',
+        },
       ],
     },
   };
