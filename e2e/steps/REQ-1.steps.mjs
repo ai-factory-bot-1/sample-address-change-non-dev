@@ -347,7 +347,12 @@ const steps = [
       /Tax Operations/i,
       'Next reviewer notice',
     );
-    await text(c, card(c).locator('.meta').last(), /Tax Operations/i, 'Next reviewer card');
+    await text(
+      c,
+      card(c).locator('.card-hd .meta').last(),
+      /Tax Operations/i,
+      'Next reviewer card',
+    );
   }),
   add(
     'The notice and change card identify the Supervising Principal as the next reviewer',
@@ -362,7 +367,7 @@ const steps = [
       );
       await text(
         c,
-        card(c).locator('.meta').last(),
+        card(c).locator('.card-hd .meta').last(),
         /Supervising Principal/i,
         'Next reviewer card',
       );

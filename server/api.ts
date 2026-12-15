@@ -37,13 +37,11 @@ const actorSchema = z.object({
 const proposeBodySchema = z.object({
   actor: actorSchema,
   proposedAddress: addressSchema,
-  requestDetails: z
-    .object({
-      requestor: z.enum(['CLIENT', 'ADVISOR']),
-      channel: z.enum(['PHONE', 'SIGNED_FORM', 'CLIENT_PORTAL', 'EMAIL']),
-      phoneConfirmed: z.boolean(),
-    })
-    .optional(),
+  requestDetails: z.object({
+    requestor: z.enum(['CLIENT', 'ADVISOR']),
+    channel: z.enum(['PHONE', 'SIGNED_FORM', 'CLIENT_PORTAL', 'EMAIL']),
+    phoneConfirmed: z.boolean(),
+  }),
 });
 const actorBodySchema = z.object({ actor: actorSchema });
 

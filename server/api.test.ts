@@ -12,6 +12,7 @@ const advisor = DEMO_USERS.ADVISOR;
 const principal = DEMO_USERS.SUPERVISING_PRINCIPAL;
 const operations = DEMO_USERS.OPERATIONS;
 const newYork = { line1: '200 Park Avenue', city: 'New York', state: 'NY', postalCode: '10166' };
+const requestDetails = { requestor: 'CLIENT', channel: 'PHONE', phoneConfirmed: false };
 
 describe('address-change API', () => {
   it('holds a New Jersey to New York move until the Supervising Principal approves', async () => {
@@ -20,6 +21,7 @@ describe('address-change API', () => {
     const proposed = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: newYork,
+      requestDetails,
     });
     expect(proposed.status).toBe(201);
     const view = proposed.body as ClientView;
@@ -52,6 +54,7 @@ describe('address-change API', () => {
     const result = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: { ...newYork, postalCode: 'ABCDE' },
+      requestDetails,
     });
     expect(result.status).toBe(400);
     expect((result.body as ApiErrorBody).error.fields).toEqual({
@@ -66,6 +69,7 @@ describe('address-change API', () => {
     await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: newYork,
+      requestDetails,
     });
     const result = await handle('POST', '/api/address-changes/AC-2/approve', { actor: advisor });
     expect(result.status).toBe(403);
@@ -77,6 +81,7 @@ describe('address-change API', () => {
     const result = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: trenton,
+      requestDetails,
     });
     expect(result.status).toBe(201);
     expect((result.body as ClientView).client.effectiveAddress).toEqual(trenton);
@@ -89,10 +94,12 @@ describe('address-change API', () => {
     await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: newYork,
+      requestDetails,
     });
     const second = await handle('POST', '/api/clients/C-1001/address-changes', {
       actor: advisor,
       proposedAddress: { ...newYork, line1: '1 Wall Street', postalCode: '10005' },
+      requestDetails,
     });
     expect(second.status).toBe(409);
   });
@@ -104,6 +111,17 @@ describe('address-change API', () => {
       proposedAddress: { line1: '' },
     });
     expect(result.status).toBe(403);
+  });
+
+  it('rejects a proposal without request details and saves nothing', async () => {
+    const { handle } = createTestApi();
+    const result = await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    expect(result.status).toBe(400);
+    const view = (await handle('GET', '/api/clients/C-1001')).body as ClientView;
+    expect(view.addressChanges).toEqual([]);
   });
 
   it('returns 404 for an unknown client', async () => {
