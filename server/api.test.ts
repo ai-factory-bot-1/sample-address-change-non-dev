@@ -38,7 +38,44 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    expect((approved.body as ClientView).addressChanges[0]?.status).toBe('PENDING_TAX_APPROVAL');
+
+    const early = await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
+    expect(early.status).toBe(403);
+
+    const taxOps = DEMO_USERS.TAX_OPERATIONS;
+    const done = await handle('POST', '/api/address-changes/AC-2/approve', { actor: taxOps });
+    expect(done.status).toBe(200);
+    expect((done.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    const again = await handle('POST', '/api/address-changes/AC-2/approve', { actor: taxOps });
+    expect(again.status).toBe(409);
+  });
+
+  it('lets Tax Operations refuse with a reason only', async () => {
+    const { handle } = createTestApi();
+    const taxOps = DEMO_USERS.TAX_OPERATIONS;
+    await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    const url = '/api/address-changes/AC-2/reject';
+    expect((await handle('POST', url, { actor: taxOps, reason: 'x' })).status).toBe(409);
+    await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
+    expect((await handle('POST', url, { actor: advisor, reason: 'x' })).status).toBe(403);
+    expect((await handle('POST', url, { actor: taxOps, reason: ' ' })).status).toBe(400);
+    expect((await handle('POST', url, { actor: taxOps, reason: 'a'.repeat(201) })).status).toBe(
+      400,
+    );
+    const ok = await handle('POST', url, { actor: taxOps, reason: 'Wrong forms' });
+    const view = ok.body as ClientView;
+    expect(view.addressChanges[0]?.status).toBe('REJECTED');
+    expect(view.client.effectiveAddress.state).toBe('NJ');
+    const fresh = await handle('POST', '/api/clients/C-1001/address-changes', {
+      actor: advisor,
+      proposedAddress: newYork,
+    });
+    expect(fresh.status).toBe(201);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {

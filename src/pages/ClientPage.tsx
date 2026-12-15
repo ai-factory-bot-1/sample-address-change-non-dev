@@ -4,7 +4,7 @@ import type { ClientView } from '../api/contract.ts';
 import { useResource } from '../api/useResource.ts';
 import { AddressFields, EMPTY_ADDRESS } from '../components/AddressFields.tsx';
 import { Avatar } from '../components/Avatar.tsx';
-import { useFocusFirstError } from '../components/Field.tsx';
+import { Field, describedBy, useFocusFirstError } from '../components/Field.tsx';
 import { History } from '../components/History.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -261,12 +261,33 @@ function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
     { label: 'Requested', caption: formatDateTime(change.requestedAt), state: 'done' },
   ];
   if (change.changesState) {
+    const principalWaiting = change.status === 'PENDING_PRINCIPAL_APPROVAL';
     steps.push({
       label: 'Principal approval',
-      caption: waiting ? (canApprove ? 'Needs you' : 'Waiting for approval') : approval?.actor,
-      state: waiting ? 'current' : 'done',
+      caption: principalWaiting
+        ? canApprove
+          ? 'Needs you'
+          : 'Waiting for approval'
+        : approval?.actor,
+      state: principalWaiting ? 'current' : 'done',
+    });
+    const taxWaiting = change.status === 'PENDING_TAX_APPROVAL';
+    const taxApproval = change.history.find((e) => e.role === 'TAX_OPERATIONS');
+    steps.push({
+      label: 'Tax Operations approval',
+      caption: taxWaiting
+        ? canApprove
+          ? 'Needs you'
+          : 'Waiting for approval'
+        : change.status === 'REJECTED'
+          ? `Refused by ${taxApproval?.actor ?? 'Tax Operations'}`
+          : principalWaiting
+            ? 'After principal approval'
+            : taxApproval?.actor,
+      state: taxWaiting ? 'current' : principalWaiting ? 'upcoming' : 'done',
     });
   }
+  if (change.status === 'REJECTED') return steps;
   steps.push({
     label: 'In effect',
     caption: waiting
@@ -289,7 +310,11 @@ function AddressChangeCard({
   const { actor } = useSession();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string>();
   const waiting = isPending(change);
+  const canRefuse = change.status === 'PENDING_TAX_APPROVAL' && actor.role === 'TAX_OPERATIONS';
+  const refusal = change.status === 'REJECTED' ? change.history.at(-1) : undefined;
   const canApprove = canApproveAddressChange(change, actor);
   const toast = useToast();
 
@@ -308,6 +333,23 @@ function AddressChangeCard({
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not approve the change.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refuse = async () => {
+    setBusy(true);
+    setError(undefined);
+    setReasonError(undefined);
+    try {
+      const view = await api.rejectAddressChange(change.id, actor, reason);
+      toast(`Change ${change.id} refused`);
+      onChanged(view, 'Refused. The current address stays in effect.');
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.fields['reason'])
+        setReasonError(cause.fields['reason']);
+      else setError(cause instanceof Error ? cause.message : 'Could not refuse the change.');
     } finally {
       setBusy(false);
     }
@@ -363,6 +405,29 @@ function AddressChangeCard({
           </div>
         )}
       </div>
+
+      {refusal && (
+        <div className="card-section">
+          <Notice tone="error">{refusal.detail}</Notice>
+        </div>
+      )}
+
+      {canRefuse && (
+        <div className="card-section">
+          <Field id={`refuse-${change.id}`} label="Refusal reason" error={reasonError}>
+            <input
+              id={`refuse-${change.id}`}
+              className="input"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              {...describedBy(`refuse-${change.id}`, reasonError)}
+            />
+          </Field>
+          <button className="btn" type="button" disabled={busy} onClick={() => void refuse()}>
+            Refuse address change
+          </button>
+        </div>
+      )}
 
       {waiting && (
         <div className="card-section approval">
