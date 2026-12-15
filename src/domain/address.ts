@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { DEMO_USERS, requireRole, ROLE_LABELS } from './roles.ts';
+import { requireRole } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -53,7 +52,7 @@ export function approverRole(change: AddressChange): Role | undefined {
 
 /** True when `actor` is the one who can approve this change now. */
 export function canApproveAddressChange(change: AddressChange, actor: Actor): boolean {
-  return approverRole(change) === actor.role && actor.name === DEMO_USERS[actor.role].name;
+  return approverRole(change) === actor.role;
 }
 
 /** True when two addresses are the same once case and spacing are ignored. */
@@ -83,12 +82,7 @@ export function proposeAddressChange(
   client: Client,
   proposedAddress: Address,
   hasPendingChange: boolean,
-  options: {
-    id: string;
-    actor: Actor;
-    now: string;
-    request?: { requestedBy: string; receivedVia: 'PHONE' | 'EMAIL'; phoneVerified: boolean };
-  },
+  options: { id: string; actor: Actor; now: string },
 ): { client: Client; change: AddressChange } {
   const { id, actor, now } = options;
   requireRole(actor, 'ADVISOR', 'propose an address change');
@@ -117,14 +111,6 @@ export function proposeAddressChange(
     proposedAddress,
     requestedBy: actor.name,
     requestedAt: now,
-    request: {
-      ...(options.request ?? {
-        requestedBy: actor.name,
-        receivedVia: 'PHONE' as const,
-        phoneVerified: true,
-      }),
-      enteredBy: actor.name,
-    },
   };
 
   if (!stateChange) {
@@ -163,14 +149,14 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Approve the current step; the address becomes effective after both approvals and verification. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -179,30 +165,17 @@ export function approveAddressChange(
   const { actor, now } = options;
   const approver = approverRole(change);
   if (!approver) {
-    throw new DomainError('CONFLICT', `Address change ${change.id} is not waiting for approval.`);
+    throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
-  requireRole(actor, approver, `approve address change ${change.id}`);
-  if (actor.name !== DEMO_USERS[approver].name) {
-    throw new DomainError(
-      'FORBIDDEN',
-      `Invalid reviewer identity for address change ${change.id}.`,
-    );
-  }
+  requireRole(actor, approver, 'approve an address change');
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
-  const first = change.status === 'PENDING_PRINCIPAL_APPROVAL';
-  const needsPhone = change.request?.receivedVia === 'EMAIL' && !change.request.phoneVerified;
-  const effective = !first && !needsPhone;
   return {
-    client: effective ? { ...client, effectiveAddress: change.proposedAddress } : client,
+    client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
       ...change,
-      status: first
-        ? 'PENDING_TAX_APPROVAL'
-        : effective
-          ? 'EFFECTIVE'
-          : 'PENDING_PHONE_VERIFICATION',
+      status: 'EFFECTIVE',
       history: [
         ...change.history,
         {
@@ -210,19 +183,15 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: `${ROLE_LABELS[actor.role]} approved the change.`,
+          detail: 'Supervising Principal approved the change.',
         },
-        ...(effective
-          ? [
-              {
-                at: now,
-                actor: 'System',
-                role: 'SYSTEM' as const,
-                action: 'Address effective',
-                detail: 'The new address is effective.',
-              },
-            ]
-          : []),
+        {
+          at: now,
+          actor: 'System',
+          role: 'SYSTEM',
+          action: 'Address effective',
+          detail: 'The new address is effective.',
+        },
       ],
     },
   };

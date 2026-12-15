@@ -38,49 +38,7 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
-    expect((approved.body as ClientView).addressChanges[0]?.status).toBe('PENDING_TAX_APPROVAL');
-    const final = await handle('POST', '/api/address-changes/AC-2/approve', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-    });
-    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
-  });
-
-  it('holds email requests until phone verification, even after both approvals', async () => {
-    const { handle } = createTestApi();
-    await handle('POST', '/api/clients/C-1001/address-changes', {
-      actor: advisor,
-      proposedAddress: newYork,
-      request: { requestedBy: 'Client', receivedVia: 'EMAIL', phoneVerified: false },
-    });
-    const before = (await handle('GET', '/api/clients/C-1001')).body;
-    expect(
-      (
-        await handle('POST', '/api/address-changes/AC-2/approve', {
-          actor: DEMO_USERS.TAX_OPERATIONS,
-        })
-      ).status,
-    ).toBe(403);
-    expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(before);
-    await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
-    expect(
-      (
-        await handle('POST', '/api/address-changes/AC-2/approve', {
-          actor: { ...DEMO_USERS.TAX_OPERATIONS, name: 'Wrong' },
-        })
-      ).status,
-    ).toBe(403);
-    const approved = await handle('POST', '/api/address-changes/AC-2/approve', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-    });
-    expect((approved.body as ClientView).addressChanges[0]?.status).toBe(
-      'PENDING_PHONE_VERIFICATION',
-    );
-    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
-    const verified = await handle('POST', '/api/address-changes/AC-2/verify-phone', {
-      actor: advisor,
-    });
-    expect((verified.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
