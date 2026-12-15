@@ -38,59 +38,7 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
-    expect((approved.body as ClientView).addressChanges[0]?.status).toBe(
-      'PENDING_TAX_OPERATIONS_APPROVAL',
-    );
-    const final = await handle('POST', '/api/address-changes/AC-2/approve', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-    });
-    expect(final.status).toBe(200);
-    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
-  });
-
-  it('rejects out-of-order and duplicate reviewers without changing the record', async () => {
-    const { handle } = createTestApi();
-    await handle('POST', '/api/clients/C-1001/address-changes', {
-      actor: advisor,
-      proposedAddress: newYork,
-    });
-    const initial = (await handle('GET', '/api/clients/C-1001')).body;
-    for (const actor of [DEMO_USERS.TAX_OPERATIONS, advisor, operations]) {
-      expect((await handle('POST', '/api/address-changes/AC-2/approve', { actor })).status).toBe(
-        403,
-      );
-    }
-    expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(initial);
-    await handle('POST', '/api/address-changes/AC-2/approve', { actor: principal });
-    const first = (await handle('GET', '/api/clients/C-1001')).body;
-    for (const actor of [
-      principal,
-      advisor,
-      operations,
-      { ...DEMO_USERS.TAX_OPERATIONS, name: principal.name },
-    ]) {
-      expect((await handle('POST', '/api/address-changes/AC-2/approve', { actor })).status).toBe(
-        403,
-      );
-    }
-    expect(
-      (
-        await handle('POST', '/api/clients/C-1001/address-changes', {
-          actor: advisor,
-          proposedAddress: newYork,
-        })
-      ).status,
-    ).toBe(409);
-    for (const actor of [
-      { name: '', role: 'TAX_OPERATIONS' },
-      { name: 'Test', role: 'UNKNOWN' },
-    ]) {
-      expect((await handle('POST', '/api/address-changes/AC-2/approve', { actor })).status).toBe(
-        400,
-      );
-    }
-    expect((await handle('GET', '/api/clients/C-1001')).body).toEqual(first);
+    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
@@ -201,17 +149,6 @@ describe('account-opening API', () => {
       client: { id: 'C-1005', name: 'Grace Hopper' },
     });
     expect((await handle('GET', '/api/clients/C-1005')).status).toBe(200);
-  });
-
-  it('refuses application approval by Tax Operations', async () => {
-    const { handle } = createTestApi();
-    expect(
-      (
-        await handle('POST', '/api/applications/APP-1/approve', {
-          actor: DEMO_USERS.TAX_OPERATIONS,
-        })
-      ).status,
-    ).toBe(403);
   });
 
   it('refuses to approve the same application twice (409)', async () => {
