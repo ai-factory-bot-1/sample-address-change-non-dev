@@ -11,6 +11,8 @@ import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import { formatAddress } from '../domain/address.ts';
+import { ROLE_LABELS } from '../domain/roles.ts';
+import type { AddressChangeStatus, Role } from '../domain/types.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -23,7 +25,22 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
+  const roleForStatus = (status: AddressChangeStatus | undefined): Role | undefined =>
+    status === 'PENDING_PRINCIPAL_APPROVAL'
+      ? 'SUPERVISING_PRINCIPAL'
+      : status === 'PENDING_TAX_APPROVAL'
+        ? 'TAX_OPERATIONS'
+        : undefined;
+  const waitingRoles = new Set(
+    clients.map((c) => roleForStatus(c.pendingChangeStatus)).filter((role) => role !== undefined),
+  );
+  const summaryNote = [...waitingRoles]
+    .map((role) =>
+      role === actor.role
+        ? 'Waiting for you'
+        : `With ${role === 'SUPERVISING_PRINCIPAL' ? 'the ' : ''}${ROLE_LABELS[role]}`,
+    )
+    .join(' · ');
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -70,12 +87,7 @@ export function ClientsPage() {
               {
                 label: 'Address changes to approve',
                 value: pending,
-                note:
-                  pending === 0
-                    ? 'Nothing is waiting'
-                    : approver
-                      ? 'Waiting for you'
-                      : 'With the Supervising Principal',
+                note: pending === 0 ? 'Nothing is waiting' : summaryNote,
                 needsPerson: true,
               },
               {
@@ -174,7 +186,7 @@ export function ClientsPage() {
                         </td>
                         <td className="code">{client.id}</td>
                         <td>
-                          <span className="code">{client.accountNumber}</span>
+                          <span className="code">{'••••' + client.accountNumber.slice(-4)}</span>
                           <span className="cell-sub">
                             {ACCOUNT_TYPE_LABELS[client.accountType]}
                           </span>

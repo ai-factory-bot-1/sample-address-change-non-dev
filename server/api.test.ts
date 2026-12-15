@@ -38,7 +38,28 @@ describe('address-change API', () => {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
+    const listAfter = (await handle('GET', '/api/clients')).body as ClientsResponse;
+    expect(listAfter.clients.find((c) => c.id === 'C-1001')?.pendingChangeStatus).toBe(
+      'PENDING_TAX_APPROVAL',
+    );
+    expect(
+      (await handle('POST', '/api/address-changes/AC-2/approve', { actor: operations })).status,
+    ).toBe(403);
+    expect(
+      (
+        await handle('POST', '/api/clients/C-1001/address-changes', {
+          actor: advisor,
+          proposedAddress: newYork,
+        })
+      ).status,
+    ).toBe(409);
+    const completed = await handle('POST', '/api/address-changes/AC-2/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+    });
+    expect((completed.body as ClientView).client.effectiveAddress).toEqual(newYork);
+    const finalList = (await handle('GET', '/api/clients')).body as ClientsResponse;
+    expect(finalList.clients.find((c) => c.id === 'C-1001')?.pendingChangeStatus).toBeUndefined();
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
@@ -132,6 +153,19 @@ describe('account-opening API', () => {
     investmentObjective: 'GROWTH',
     riskTolerance: 'AGGRESSIVE',
   };
+
+  it('does not grant Tax Operations account approval permissions', async () => {
+    const { handle } = createTestApi();
+    const result = await handle('POST', '/api/applications/APP-1/approve', {
+      actor: DEMO_USERS.TAX_OPERATIONS,
+    });
+    expect(result.status).toBe(403);
+    expect((result.body as ApiErrorBody).error.message).toContain('Operations');
+    expect(
+      ((await handle('GET', '/api/applications/APP-1')).body as ApplicationResponse).application
+        .status,
+    ).toBe('SUBMITTED');
+  });
 
   it('submits an application and opens the account on Operations approval', async () => {
     const { handle } = createTestApi();
