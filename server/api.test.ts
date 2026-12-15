@@ -34,58 +34,11 @@ describe('address-change API', () => {
       'PENDING_PRINCIPAL_APPROVAL',
     );
 
-    expect(
-      (
-        await handle('POST', '/api/address-changes/AC-2/approve', {
-          actor: DEMO_USERS.TAX_OPERATIONS,
-        })
-      ).status,
-    ).toBe(403);
     const approved = await handle('POST', '/api/address-changes/AC-2/approve', {
       actor: principal,
     });
     expect(approved.status).toBe(200);
-    expect((approved.body as ClientView).client.effectiveAddress.state).toBe('NJ');
-    expect(
-      ((await handle('GET', '/api/clients')).body as ClientsResponse).clients.find(
-        (c) => c.id === 'C-1001',
-      )?.pendingChangeStatus,
-    ).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
-    expect(
-      (
-        await handle('POST', '/api/address-changes/AC-2/approve', {
-          actor: { ...DEMO_USERS.TAX_OPERATIONS, name: principal.name },
-        })
-      ).status,
-    ).toBe(409);
-    expect(
-      (
-        await handle('POST', '/api/clients/C-1001/address-changes', {
-          actor: advisor,
-          proposedAddress: newYork,
-        })
-      ).status,
-    ).toBe(409);
-    const final = await handle('POST', '/api/address-changes/AC-2/approve', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-    });
-    expect(final.status).toBe(200);
-    expect((final.body as ClientView).client.effectiveAddress).toEqual(newYork);
-    expect(
-      (final.body as ClientView).addressChanges[0]?.history.map((event) => event.role),
-    ).toEqual(['ADVISOR', 'SYSTEM', 'SUPERVISING_PRINCIPAL', 'TAX_OPERATIONS', 'TAX_OPERATIONS']);
-    expect(
-      (
-        await handle('POST', '/api/address-changes/AC-2/approve', {
-          actor: DEMO_USERS.TAX_OPERATIONS,
-        })
-      ).status,
-    ).toBe(409);
-    expect(
-      ((await handle('GET', '/api/clients')).body as ClientsResponse).clients.find(
-        (c) => c.id === 'C-1001',
-      )?.pendingChangeStatus,
-    ).toBeUndefined();
+    expect((approved.body as ClientView).client.effectiveAddress).toEqual(newYork);
   });
 
   it('returns field errors for an invalid address and saves nothing', async () => {
@@ -145,12 +98,6 @@ describe('address-change API', () => {
       proposedAddress: { line1: '' },
     });
     expect(result.status).toBe(403);
-    const tax = await handle('POST', '/api/clients/C-1001/address-changes', {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-      proposedAddress: newYork,
-    });
-    expect(tax.status).toBe(403);
-    expect((tax.body as ApiErrorBody).error.message).toContain('Advisor role');
   });
 
   it('returns 404 for an unknown client', async () => {

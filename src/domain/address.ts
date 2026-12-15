@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_OPERATIONS_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -47,7 +46,7 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
-export function approverRole(change: Pick<AddressChange, 'status'>): Role | undefined {
+export function approverRole(change: AddressChange): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
 
@@ -76,8 +75,8 @@ export function changesState(current: Address, proposed: Address): boolean {
 /**
  * An advisor proposes a new mailing address for a client.
  * - Same state: the new address is effective immediately.
- * - Different state: the change waits for Supervising Principal and Tax Operations
- *   approvals, and the state tax documents are flagged for the reviewers.
+ * - Different state: the change waits for Supervising Principal approval, and the
+ *   state tax documents are flagged for the reviewer.
  */
 export function proposeAddressChange(
   client: Client,
@@ -150,14 +149,14 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approvals required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Record the next approval; only Tax Operations makes the address effective. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -166,40 +165,11 @@ export function approveAddressChange(
   const { actor, now } = options;
   const approver = approverRole(change);
   if (!approver) {
-    throw new DomainError(
-      'CONFLICT',
-      'This address change is already effective and is not waiting for approval.',
-    );
+    throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
   requireRole(actor, approver, 'approve an address change');
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
-  }
-  const principalApproval = change.history.find(
-    (event) => event.action === 'Approved' && event.role === 'SUPERVISING_PRINCIPAL',
-  );
-  if (
-    approver === 'TAX_OPERATIONS' &&
-    principalApproval?.actor.trim().toLowerCase() === actor.name.trim().toLowerCase()
-  ) {
-    throw new DomainError('CONFLICT', 'The same person cannot give both approvals.');
-  }
-  const approval = {
-    at: now,
-    actor: actor.name,
-    role: actor.role,
-    action: 'Approved',
-    detail: `${approver === 'SUPERVISING_PRINCIPAL' ? 'Supervising Principal' : 'Tax Operations'} approved the change.`,
-  };
-  if (approver === 'SUPERVISING_PRINCIPAL') {
-    return {
-      client,
-      change: {
-        ...change,
-        status: 'PENDING_TAX_OPERATIONS_APPROVAL',
-        history: [...change.history, approval],
-      },
-    };
   }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
@@ -208,13 +178,19 @@ export function approveAddressChange(
       status: 'EFFECTIVE',
       history: [
         ...change.history,
-        approval,
         {
           at: now,
           actor: actor.name,
           role: actor.role,
+          action: 'Approved',
+          detail: 'Supervising Principal approved the change.',
+        },
+        {
+          at: now,
+          actor: 'System',
+          role: 'SYSTEM',
           action: 'Address effective',
-          detail: `${formatAddress(change.previousAddress)} → ${formatAddress(change.proposedAddress)}`,
+          detail: 'The new address is effective.',
         },
       ],
     },
