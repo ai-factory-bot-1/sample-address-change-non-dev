@@ -11,7 +11,7 @@ export const US_STATES = [
   'WV', 'WI', 'WY',
 ] as const;
 
-/** Documents flagged for both reviewers when a client moves to another state. */
+/** Documents flagged for the Supervising Principal when a client moves to another state. */
 export const STATE_CHANGE_DOCUMENTS = [
   'State tax residency certification',
   'State withholding election form',
@@ -38,7 +38,6 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -76,8 +75,8 @@ export function changesState(current: Address, proposed: Address): boolean {
 /**
  * An advisor proposes a new mailing address for a client.
  * - Same state: the new address is effective immediately.
- * - Different state: the change waits for Supervising Principal and then Tax Operations
- *   approval, and the state tax documents are flagged for both reviewers.
+ * - Different state: the change waits for Supervising Principal approval, and the
+ *   state tax documents are flagged for the reviewer.
  */
 export function proposeAddressChange(
   client: Client,
@@ -150,14 +149,14 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval, then Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
   };
 }
 
-/** Approve the current step; only Tax Operations makes the address effective. */
+/** The Supervising Principal approves a pending state change; the new address becomes effective. */
 export function approveAddressChange(
   client: Client,
   change: AddressChange,
@@ -169,26 +168,14 @@ export function approveAddressChange(
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
   requireRole(actor, approver, 'approve an address change');
-  if (
-    change.history.some(
-      (event) =>
-        event.action === 'Approved' &&
-        event.actor.trim().toLowerCase() === actor.name.trim().toLowerCase(),
-    )
-  ) {
-    throw new DomainError('CONFLICT', 'The same reviewer cannot approve both steps.');
-  }
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
   return {
-    client:
-      actor.role === 'TAX_OPERATIONS'
-        ? { ...client, effectiveAddress: change.proposedAddress }
-        : client,
+    client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
       ...change,
-      status: actor.role === 'TAX_OPERATIONS' ? 'EFFECTIVE' : 'PENDING_TAX_APPROVAL',
+      status: 'EFFECTIVE',
       history: [
         ...change.history,
         {
@@ -196,19 +183,15 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: `${actor.role === 'TAX_OPERATIONS' ? 'Tax Operations' : 'Supervising Principal'} approved the change.`,
+          detail: 'Supervising Principal approved the change.',
         },
-        ...(actor.role === 'TAX_OPERATIONS'
-          ? [
-              {
-                at: now,
-                actor: actor.name,
-                role: actor.role,
-                action: 'Address effective',
-                detail: 'The new address is effective.',
-              },
-            ]
-          : []),
+        {
+          at: now,
+          actor: 'System',
+          role: 'SYSTEM',
+          action: 'Address effective',
+          detail: 'The new address is effective.',
+        },
       ],
     },
   };

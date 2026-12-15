@@ -11,7 +11,6 @@ import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
 import { formatAddress } from '../domain/address.ts';
-import type { AddressChangeStatus, Role } from '../domain/types.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
 
@@ -24,15 +23,7 @@ export function ClientsPage() {
   const clients = data?.clients ?? [];
   const pending = clients.filter((c) => c.pendingChangeStatus).length;
   const states = new Set(clients.map((c) => c.effectiveAddress.state)).size;
-  const waitingForRole: Partial<Record<AddressChangeStatus, Role>> = {
-    PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-    PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
-  };
-  const yours = clients.filter(
-    (c) => c.pendingChangeStatus && waitingForRole[c.pendingChangeStatus] === actor.role,
-  ).length;
-  const others = pending - yours;
-  const waitingSummary = `${yours} waiting for you; ${others} waiting for someone else`;
+  const approver = actor.role === 'SUPERVISING_PRINCIPAL';
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -59,7 +50,7 @@ export function ClientsPage() {
           <h1 className="h1">Clients</h1>
           <p className="subtitle">
             {pending > 0
-              ? `${pending} address ${pending === 1 ? 'change needs' : 'changes need'} approval: ${waitingSummary}. The current address stays in effect until then.`
+              ? `${pending} address ${pending === 1 ? 'change needs' : 'changes need'} approval. The current address stays in effect until then.`
               : 'Open a client to view or change their mailing address.'}
           </p>
         </div>
@@ -79,7 +70,12 @@ export function ClientsPage() {
               {
                 label: 'Address changes to approve',
                 value: pending,
-                note: pending === 0 ? 'Nothing is waiting' : waitingSummary,
+                note:
+                  pending === 0
+                    ? 'Nothing is waiting'
+                    : approver
+                      ? 'Waiting for you'
+                      : 'With the Supervising Principal',
                 needsPerson: true,
               },
               {
