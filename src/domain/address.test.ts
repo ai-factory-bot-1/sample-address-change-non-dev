@@ -102,22 +102,13 @@ describe('approveAddressChange', () => {
     expect(canApproveAddressChange(pending.change, advisor)).toBe(false);
   });
 
-  it('keeps the address pending until Tax Operations approves', () => {
-    const first = approveAddressChange(pending.client, pending.change, { actor: principal, now });
-    expect(first.change.status).toBe('PENDING_TAX_OPERATIONS_APPROVAL');
-    expect(first.client.effectiveAddress).toEqual(client.effectiveAddress);
-    expect(first.change.flaggedDocuments).toEqual(pending.change.flaggedDocuments);
-    expect(approverRole(first.change)).toBe('TAX_OPERATIONS');
-    const result = approveAddressChange(first.client, first.change, {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-      now,
-    });
+  it('makes the new address effective when the Supervising Principal approves', () => {
+    const result = approveAddressChange(pending.client, pending.change, { actor: principal, now });
     expect(result.change.status).toBe('EFFECTIVE');
     expect(result.client.effectiveAddress).toEqual(newYork);
     expect(result.change.history.map((e) => e.action)).toEqual([
       'Address change requested',
       'Sent for approval',
-      'Approved',
       'Approved',
       'Address effective',
     ]);
@@ -136,28 +127,6 @@ describe('approveAddressChange', () => {
     });
     expect(() =>
       approveAddressChange(approved.client, approved.change, { actor: principal, now }),
-    ).toThrow(/Tax Operations/);
-    expect(() =>
-      approveAddressChange(approved.client, approved.change, {
-        actor: { ...DEMO_USERS.TAX_OPERATIONS, name: principal.name },
-        now,
-      }),
-    ).toThrow(/different/);
-    expect(() =>
-      approveAddressChange(pending.client, pending.change, {
-        actor: DEMO_USERS.TAX_OPERATIONS,
-        now,
-      }),
-    ).toThrow(/first/);
-    const effective = approveAddressChange(approved.client, approved.change, {
-      actor: DEMO_USERS.TAX_OPERATIONS,
-      now,
-    });
-    expect(() =>
-      approveAddressChange(effective.client, effective.change, {
-        actor: DEMO_USERS.TAX_OPERATIONS,
-        now,
-      }),
     ).toThrow(/not waiting/);
   });
 });
