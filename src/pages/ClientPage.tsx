@@ -191,6 +191,9 @@ function AddressChangeForm({
       });
       const latest = view.addressChanges[0];
       setAddress(EMPTY_ADDRESS);
+      setRequester('');
+      setReceiptMethod('');
+      setPhoneVerified(false);
       toast(latest?.status === 'EFFECTIVE' ? 'Address updated' : `Change ${latest?.id} submitted`);
       onChanged(
         view,
@@ -255,7 +258,10 @@ function AddressChangeForm({
               <Select
                 id="receipt-method"
                 value={receiptMethod}
-                onChange={(event) => setReceiptMethod(event.target.value)}
+                onChange={(event) => {
+                  setReceiptMethod(event.target.value);
+                  if (event.target.value !== 'Email') setPhoneVerified(false);
+                }}
                 {...describedBy('receipt-method', errors.receiptMethod)}
               >
                 <option value="">Choose a method</option>

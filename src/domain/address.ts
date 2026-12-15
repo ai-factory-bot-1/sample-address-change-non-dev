@@ -115,11 +115,6 @@ export function proposeAddressChange(
       }),
     });
   }
-  if (stateChange && details?.receiptMethod.toLowerCase() === 'email' && !details.phoneVerified) {
-    throw new DomainError('VALIDATION', 'Confirm phone verification.', {
-      phoneVerified: 'Confirm phone verification with the client',
-    });
-  }
   const requested = {
     at: now,
     actor: actor.name,

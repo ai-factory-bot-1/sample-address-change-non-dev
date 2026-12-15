@@ -73,18 +73,19 @@ describe('proposeAddressChange', () => {
     expect(result.client.effectiveAddress).toEqual(client.effectiveAddress);
   });
 
-  it('requires request details and phone verification for email', () => {
+  it('requires request details and holds unverified email requests pending', () => {
     expect(() =>
       proposeAddressChange(client, newYork, false, { id: 'AC-1', actor: advisor, now }),
     ).toThrow(/highlighted/);
-    expect(() =>
-      proposeAddressChange(client, newYork, false, {
-        id: 'AC-1',
-        actor: advisor,
-        now,
-        requestDetails: { ...requestDetails, receiptMethod: 'Email' },
-      }),
-    ).toThrow(/phone verification/i);
+    const unverified = proposeAddressChange(client, newYork, false, {
+      id: 'AC-1',
+      actor: advisor,
+      now,
+      requestDetails: { ...requestDetails, receiptMethod: 'Email' },
+    });
+    expect(unverified.change.status).toBe('PENDING_PRINCIPAL_APPROVAL');
+    expect(unverified.client.effectiveAddress).toEqual(client.effectiveAddress);
+    expect(unverified.change.history[0]?.detail).not.toMatch(/verified with the client by phone/i);
     const result = proposeAddressChange(client, newYork, false, {
       id: 'AC-1',
       actor: advisor,
@@ -166,15 +167,24 @@ describe('approveAddressChange', () => {
     expect(() => approveAddressChange(first.client, first.change, { actor: tax, now })).toThrow(
       /tax review/i,
     );
-    const unverified = {
-      ...first.change,
+    const email = proposeAddressChange(client, newYork, false, {
+      id: 'AC-2',
+      actor: advisor,
+      now,
       requestDetails: { ...requestDetails, receiptMethod: 'Email' },
-    };
+    });
+    const unverified = approveAddressChange(email.client, email.change, { actor: principal, now });
+    const history = [...unverified.change.history];
     expect(() =>
-      approveAddressChange(first.client, unverified, { actor: tax, now, taxReviewConfirmed: true }),
+      approveAddressChange(unverified.client, unverified.change, {
+        actor: tax,
+        now,
+        taxReviewConfirmed: true,
+      }),
     ).toThrow(/phone verification/i);
-    expect(first.client.effectiveAddress).toEqual(client.effectiveAddress);
-    expect(first.change.history).toHaveLength(3);
+    expect(unverified.client.effectiveAddress).toEqual(client.effectiveAddress);
+    expect(unverified.change.status).toBe('PENDING_TAX_APPROVAL');
+    expect(unverified.change.history).toEqual(history);
   });
 
   it('only lets a Supervising Principal approve', () => {
