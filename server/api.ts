@@ -34,7 +34,17 @@ const actorSchema = z.object({
   role: z.enum(Object.keys(ROLE_LABELS) as [Role, ...Role[]]),
 });
 
-const proposeBodySchema = z.object({ actor: actorSchema, proposedAddress: addressSchema });
+const proposeBodySchema = z.object({
+  actor: actorSchema,
+  proposedAddress: addressSchema,
+  request: z
+    .object({
+      requestedBy: z.string().trim().min(1).max(100),
+      receivedVia: z.enum(['PHONE', 'EMAIL']),
+      phoneVerified: z.boolean(),
+    })
+    .optional(),
+});
 const actorBodySchema = z.object({ actor: actorSchema });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -130,7 +140,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
       run: async ([clientId], raw) => {
         const actor = readActor(raw);
         requireRole(actor, 'ADVISOR', 'propose an address change');
-        const { proposedAddress } = parse(proposeBodySchema, raw);
+        const { proposedAddress, request } = parse(proposeBodySchema, raw);
         const view = await store.mutate((db) => {
           const index = db.clients.findIndex((c) => c.id === clientId);
           const client = db.clients[index];
@@ -143,6 +153,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
             id: `AC-${pad(db.counters.addressChange)}`,
             actor,
             now: clock().toISOString(),
+            request,
           });
           db.clients[index] = result.client;
           db.addressChanges.push(result.change);
@@ -159,7 +170,7 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
         const view = await store.mutate((db) => {
           const changeIndex = db.addressChanges.findIndex((c) => c.id === changeId);
           const change = db.addressChanges[changeIndex];
-          if (!change) throw new DomainError('NOT_FOUND', 'Address change not found.');
+          if (!change) throw new DomainError('NOT_FOUND', `Address change ${changeId} not found.`);
           const clientIndex = db.clients.findIndex((c) => c.id === change.clientId);
           const client = db.clients[clientIndex];
           if (!client) throw new DomainError('NOT_FOUND', 'Client not found.');
@@ -170,6 +181,47 @@ export function createApi(store: JsonStore, clock: () => Date = () => new Date()
           db.clients[clientIndex] = result.client;
           db.addressChanges[changeIndex] = result.change;
           return clientView(db, client.id);
+        });
+        return { status: 200, body: view };
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/api\/address-changes\/([\w-]+)\/verify-phone$/,
+      run: async ([changeId], raw) => {
+        const actor = readActor(raw);
+        requireRole(actor, 'ADVISOR', 'record phone verification');
+        const view = await store.mutate((db) => {
+          const change = db.addressChanges.find((c) => c.id === changeId);
+          if (!change) throw new DomainError('NOT_FOUND', `Address change ${changeId} not found.`);
+          if (!change.request || change.request.phoneVerified || change.status === 'EFFECTIVE')
+            throw new DomainError(
+              'CONFLICT',
+              `Address change ${changeId} does not need phone verification.`,
+            );
+          change.request.phoneVerified = true;
+          const now = clock().toISOString();
+          change.history.push({
+            at: now,
+            actor: actor.name,
+            role: actor.role,
+            action: 'Phone verification recorded',
+            detail: 'Phone verification with the client recorded.',
+          });
+          if (change.status === 'PENDING_PHONE_VERIFICATION') {
+            const client = db.clients.find((c) => c.id === change.clientId);
+            if (!client) throw new DomainError('NOT_FOUND', 'Client not found.');
+            client.effectiveAddress = change.proposedAddress;
+            change.status = 'EFFECTIVE';
+            change.history.push({
+              at: now,
+              actor: 'System',
+              role: 'SYSTEM',
+              action: 'Address effective',
+              detail: 'The new address is effective.',
+            });
+          }
+          return clientView(db, change.clientId);
         });
         return { status: 200, body: view };
       },
