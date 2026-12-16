@@ -15,7 +15,7 @@ const SessionContext = createContext<Session | undefined>(undefined);
 
 function initialRole(): Role {
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  return stored && Object.hasOwn(DEMO_USERS, stored) ? (stored as Role) : 'ADVISOR';
+  return stored && stored in DEMO_USERS ? (stored as Role) : 'ADVISOR';
 }
 
 export function ActorProvider({ children }: { children: ReactNode }) {

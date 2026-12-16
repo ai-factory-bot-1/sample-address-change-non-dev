@@ -38,12 +38,11 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
-  PENDING_TAX_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
 export function isPending(change: AddressChange): boolean {
-  return change.status !== 'EFFECTIVE' && change.status !== 'REFUSED';
+  return change.status !== 'EFFECTIVE';
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
@@ -150,7 +149,7 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
         },
       ],
     },
@@ -172,25 +171,6 @@ export function approveAddressChange(
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
   }
-  if (change.status === 'PENDING_PRINCIPAL_APPROVAL') {
-    return {
-      client,
-      change: {
-        ...change,
-        status: 'PENDING_TAX_APPROVAL',
-        history: [
-          ...change.history,
-          {
-            at: now,
-            actor: actor.name,
-            role: actor.role,
-            action: 'Approved',
-            detail: 'Supervising Principal approved the change. Tax Operations approval required.',
-          },
-        ],
-      },
-    };
-  }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
     change: {
@@ -203,7 +183,7 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Tax Operations approved the change.',
+          detail: 'Supervising Principal approved the change.',
         },
         {
           at: now,
@@ -212,45 +192,6 @@ export function approveAddressChange(
           action: 'Address effective',
           detail: 'The new address is effective.',
         },
-      ],
-    },
-  };
-}
-
-export const MAX_REFUSAL_REASON = 200;
-
-/** Tax Operations refuses a change waiting for tax approval. The current address stays. */
-export function refuseAddressChange(
-  client: Client,
-  change: AddressChange,
-  reason: string,
-  options: { actor: Actor; now: string },
-): { client: Client; change: AddressChange } {
-  const { actor, now } = options;
-  if (change.status !== 'PENDING_TAX_APPROVAL') {
-    throw new DomainError('CONFLICT', 'This address change is not waiting for tax approval.');
-  }
-  requireRole(actor, 'TAX_OPERATIONS', 'refuse an address change');
-  if (change.clientId !== client.id) {
-    throw new DomainError('CONFLICT', 'This address change belongs to another client.');
-  }
-  const trimmed = reason.trim();
-  if (!trimmed) {
-    throw new DomainError('VALIDATION', 'Enter a reason.', { reason: 'Enter a reason' });
-  }
-  if (trimmed.length > MAX_REFUSAL_REASON) {
-    throw new DomainError('VALIDATION', 'Use 200 characters or fewer.', {
-      reason: 'Use 200 characters or fewer',
-    });
-  }
-  return {
-    client,
-    change: {
-      ...change,
-      status: 'REFUSED',
-      history: [
-        ...change.history,
-        { at: now, actor: actor.name, role: actor.role, action: 'Refused', detail: trimmed },
       ],
     },
   };
