@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DomainError } from './errors.ts';
-import { requireRole } from './roles.ts';
+import { requireRole, ROLE_LABELS } from './roles.ts';
 import type { Actor, Address, AddressChange, AddressChangeStatus, Client, Role } from './types.ts';
 
 // prettier-ignore
@@ -38,6 +38,7 @@ export const addressSchema = z.object({
 /** Who has to approve an address change in each waiting status. */
 const APPROVER_FOR_STATUS: Partial<Record<AddressChangeStatus, Role>> = {
   PENDING_PRINCIPAL_APPROVAL: 'SUPERVISING_PRINCIPAL',
+  PENDING_TAX_OPERATIONS_APPROVAL: 'TAX_OPERATIONS',
 };
 
 /** True while an address change still needs someone to approve it. */
@@ -46,6 +47,10 @@ export function isPending(change: AddressChange): boolean {
 }
 
 /** The role that must approve this change next, or undefined when nothing is waiting. */
+export function approverRoleForStatus(status: AddressChangeStatus): Role | undefined {
+  return APPROVER_FOR_STATUS[status];
+}
+
 export function approverRole(change: AddressChange): Role | undefined {
   return APPROVER_FOR_STATUS[change.status];
 }
@@ -149,7 +154,7 @@ export function proposeAddressChange(
           actor: 'System',
           role: 'SYSTEM',
           action: 'Sent for approval',
-          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal approval required.`,
+          detail: `State changes from ${client.effectiveAddress.state} to ${proposedAddress.state}. Supervising Principal and Tax Operations approval required.`,
         },
       ],
     },
@@ -167,9 +172,37 @@ export function approveAddressChange(
   if (!approver) {
     throw new DomainError('CONFLICT', 'This address change is not waiting for approval.');
   }
+  const alreadyApproved = change.history.some(
+    (e) => e.action === 'Approved' && (e.actor === actor.name || e.role === actor.role),
+  );
+  if (alreadyApproved) {
+    throw new DomainError(
+      'FORBIDDEN',
+      `You already approved this change. The two approvals must come from different people: it needs the ${ROLE_LABELS[approver]} role to approve an address change.`,
+    );
+  }
   requireRole(actor, approver, 'approve an address change');
   if (change.clientId !== client.id) {
     throw new DomainError('CONFLICT', 'This address change belongs to another client.');
+  }
+  if (change.status === 'PENDING_PRINCIPAL_APPROVAL') {
+    return {
+      client,
+      change: {
+        ...change,
+        status: 'PENDING_TAX_OPERATIONS_APPROVAL',
+        history: [
+          ...change.history,
+          {
+            at: now,
+            actor: actor.name,
+            role: actor.role,
+            action: 'Approved',
+            detail: 'Supervising Principal approved the change. Waiting for Tax Operations.',
+          },
+        ],
+      },
+    };
   }
   return {
     client: { ...client, effectiveAddress: change.proposedAddress },
@@ -183,7 +216,7 @@ export function approveAddressChange(
           actor: actor.name,
           role: actor.role,
           action: 'Approved',
-          detail: 'Supervising Principal approved the change.',
+          detail: 'Tax Operations approved the change.',
         },
         {
           at: now,
