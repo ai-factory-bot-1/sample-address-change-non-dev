@@ -256,7 +256,7 @@ function approverLabel(change: AddressChange): string {
 function changeSteps(change: AddressChange, canApprove: boolean): Step[] {
   const waiting = isPending(change);
   const approvals = change.history.filter((event) => event.action === 'Approved');
-  const awaitingTax = change.status === 'PENDING_TAX_OPERATIONS_APPROVAL';
+  const awaitingTax = approverRole(change) === 'TAX_OPERATIONS';
   const caption = (done: string | undefined, active: boolean) =>
     active ? (canApprove ? 'Needs you' : 'Waiting for approval') : done;
   const last = change.history[change.history.length - 1];
@@ -379,7 +379,7 @@ function AddressChangeCard({
               <div>
                 <p className="approval-title">Approve this change?</p>
                 <p className="body-sm">
-                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                  {approverRole(change) === 'SUPERVISING_PRINCIPAL'
                     ? 'Approving sends this change to Tax Operations. The address does not take effect yet.'
                     : 'The new address takes effect as soon as you approve.'}
                 </p>
