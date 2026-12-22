@@ -378,7 +378,11 @@ function AddressChangeCard({
             <div className="approval-ask">
               <div>
                 <p className="approval-title">Approve this change?</p>
-                <p className="body-sm">The new address takes effect as soon as you approve.</p>
+                <p className="body-sm">
+                  {change.status === 'PENDING_PRINCIPAL_APPROVAL'
+                    ? 'Approving sends this change to Tax Operations. The address does not take effect yet.'
+                    : 'The new address takes effect as soon as you approve.'}
+                </p>
               </div>
               <button
                 className="btn btn-primary"

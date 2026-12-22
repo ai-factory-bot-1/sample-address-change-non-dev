@@ -10,7 +10,7 @@ import { EmptyState, ListLoading } from '../components/PageState.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { Summary } from '../components/Summary.tsx';
 import { ACCOUNT_TYPE_LABELS } from '../domain/accountOpening.ts';
-import { approverRoleForStatus, formatAddress } from '../domain/address.ts';
+import { approverRole, formatAddress } from '../domain/address.ts';
 import { ROLE_LABELS } from '../domain/roles.ts';
 import { Link } from '../router.tsx';
 import { useSession } from '../session.tsx';
@@ -27,12 +27,20 @@ export function ClientsPage() {
   const holders = [
     ...new Set(
       clients.flatMap((c) =>
-        c.pendingChangeStatus ? [approverRoleForStatus(c.pendingChangeStatus)] : [],
+        c.pendingChangeStatus ? [approverRole({ status: c.pendingChangeStatus })] : [],
       ),
     ),
   ];
-  const approver = holders.some((r) => r === actor.role);
-  const holderNote = `With ${holders.map((r) => (r ? ROLE_LABELS[r] : '')).join(' and ')}`;
+  const roles = holders.flatMap((r) => (r ? [r] : []));
+  const approver = roles.includes(actor.role);
+  const others = roles
+    .filter((r) => r !== actor.role)
+    .map((r) => (r === 'SUPERVISING_PRINCIPAL' ? 'the ' : '') + ROLE_LABELS[r]);
+  const holderNote = approver
+    ? others.length > 0
+      ? `Waiting for you and with ${others.join(' and ')}`
+      : 'Waiting for you'
+    : `With ${others.join(' and ')}`;
 
   // The search and the "To approve" switch only narrow the rows already loaded.
   const [query, setQuery] = useState('');
@@ -79,8 +87,7 @@ export function ClientsPage() {
               {
                 label: 'Address changes to approve',
                 value: pending,
-                note:
-                  pending === 0 ? 'Nothing is waiting' : approver ? 'Waiting for you' : holderNote,
+                note: pending === 0 ? 'Nothing is waiting' : holderNote,
                 needsPerson: true,
               },
               {
