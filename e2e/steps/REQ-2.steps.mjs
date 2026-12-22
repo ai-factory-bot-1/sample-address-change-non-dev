@@ -22,6 +22,14 @@ async function post(ctx, path, body) {
   return { status: res.status(), json };
 }
 async function propose(ctx, address) {
+  const cur = await ctx.page.request.get(ctx.baseUrl + `/api/clients/${CLIENT}`);
+  const curState = (await cur.json()).client?.effectiveAddress?.state;
+  if (address === OTHER_STATE && curState === address.state) {
+    address =
+      curState === 'CA'
+        ? { line1: '10 Broadway', city: 'New York', state: 'NY', postalCode: '10004' }
+        : { line1: '1 Market Street', city: 'San Francisco', state: 'CA', postalCode: '94105' };
+  }
   const r = await post(ctx, `/api/clients/${CLIENT}/address-changes`, {
     actor: ACTORS.Advisor,
     proposedAddress: address,
