@@ -1,23 +1,24 @@
 ---
 id: CAP-ROLES
 title: Acting-as role selection
-description: There is no login. Users pick Advisor, Supervising Principal or Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
+description: There is no login. Users pick Advisor, Supervising Principal, Operations or Tax Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
 sources:
   - server/api.ts
+  - src/components/Avatar.tsx
   - src/components/Shell.tsx
   - src/domain/errors.ts
   - src/domain/roles.ts
   - src/session.tsx
 behaviors:
   - id: CAP-ROLES-B01
-    description: 'The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.'
+    description: The system shows an 'Acting as' picker with Advisor, Supervising Principal, Operations and Tax Operations.
     criteria:
       - given: Any page is open
         when: The user looks at the top bar
-        then: A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations.
+        then: A select labelled 'Acting as' offers Advisor, Supervising Principal, Operations and Tax Operations.
       - given: The picker is shown
         when: The user opens it
-        then: The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected.
+        then: The labels come from the role label table and the current role is selected.
     evidence:
       code:
         - path: src/components/Shell.tsx
@@ -59,12 +60,12 @@ behaviors:
           name: lets an advisor submit a new application
     provenance: inferred
   - id: CAP-ROLES-B03
-    description: The system saves the chosen role in the browser's local storage and restores it on the next visit.
+    description: The system saves the chosen role in local storage and restores it on the next visit.
     criteria:
       - given: The user is acting as Advisor
-        when: They choose Operations in the picker
-        then: Operations is written to local storage under advisor-workstation.role.
-      - given: A valid role is stored in local storage
+        when: They choose Operations or Tax Operations in the picker
+        then: The chosen role is written under advisor-workstation.role in local storage.
+      - given: A valid role, including Tax Operations, is stored in local storage
         when: The app is reloaded
         then: The app opens with that role selected.
     evidence:
@@ -78,6 +79,9 @@ behaviors:
         - path: src/components/Shell.tsx
           symbols:
             - Shell
+        - path: src/domain/roles.ts
+          symbols:
+            - DEMO_USERS
       tests: []
     provenance: inferred
   - id: CAP-ROLES-B04
@@ -109,9 +113,9 @@ behaviors:
   - id: CAP-ROLES-B05
     description: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
     criteria:
-      - given: The role is Advisor, Supervising Principal or Operations
+      - given: The acting role is Advisor, Supervising Principal, Operations or Tax Operations
         when: The top bar renders
-        then: The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar.
+        then: The user chip shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Brooks respectively, with an initials avatar.
     evidence:
       code:
         - path: src/domain/roles.ts
@@ -123,6 +127,10 @@ behaviors:
         - path: src/session.tsx
           symbols:
             - ActorProvider
+        - path: src/components/Avatar.tsx
+          symbols:
+            - Avatar
+            - initials
       tests: []
     provenance: inferred
   - id: CAP-ROLES-B06
@@ -164,14 +172,14 @@ behaviors:
           name: only lets Operations approve
     provenance: inferred
   - id: CAP-ROLES-B07
-    description: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
+    description: The system checks that the actor sent with a write has a name and a known role, and rejects the request otherwise.
     criteria:
-      - given: A POST body has an actor with an empty name or a role that is not one of the three
+      - given: A POST body has an actor with an empty name or an unknown role
         when: The API parses the request
-        then: It answers 400 VALIDATION with the message "Check the highlighted fields."
+        then: It answers 400 VALIDATION with 'Check the highlighted fields.'.
       - given: A POST body has an actor with a trimmed name of 1 to 80 characters and a known role
         when: The API parses the request
-        then: The actor is accepted.
+        then: The actor is accepted for role validation; the requested action may still be refused by its role rules.
     evidence:
       code:
         - path: server/api.ts
@@ -204,18 +212,18 @@ behaviors:
 
 # Acting-as role selection
 
-There is no login. Users pick Advisor, Supervising Principal or Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
+There is no login. Users pick Advisor, Supervising Principal, Operations or Tax Operations in the top bar. The browser remembers the choice, and the chosen role decides which actions the app allows.
 
 ## Purpose
 
-Lets demo users act as an Advisor, a Supervising Principal or Operations without signing in. The chosen role is sent as the actor on every write, so each role only gets the actions it is allowed.
+Lets demo users act as an Advisor, a Supervising Principal, Operations or Tax Operations without signing in. The chosen role is sent as the actor on every write, so each role gets the actions it is allowed.
 
 ## Behaviors
 
-### CAP-ROLES-B01: The system shows an "Acting as" picker in the top bar with the three roles: Advisor, Supervising Principal and Operations.
+### CAP-ROLES-B01: The system shows an 'Acting as' picker with Advisor, Supervising Principal, Operations and Tax Operations.
 
-- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled "Acting as" is shown, with the options Advisor, Supervising Principal and Operations..
-- **Given** The picker is shown, **when** The user opens it, **then** The option labels come from the role label table (Advisor, Supervising Principal, Operations) and the current role is selected..
+- **Given** Any page is open, **when** The user looks at the top bar, **then** A select labelled 'Acting as' offers Advisor, Supervising Principal, Operations and Tax Operations..
+- **Given** The picker is shown, **when** The user opens it, **then** The labels come from the role label table and the current role is selected..
 
 Code: `src/components/Shell.tsx` (`Shell`), `src/domain/roles.ts` (`ROLE_LABELS`), `src/session.tsx` (`useSession`)
 
@@ -230,12 +238,12 @@ Code: `src/session.tsx` (`ActorProvider`, `initialRole`, `STORAGE_KEY`), `src/do
 
 Tests: `src/App.test.tsx`: "lets an advisor submit a new application"
 
-### CAP-ROLES-B03: The system saves the chosen role in the browser's local storage and restores it on the next visit.
+### CAP-ROLES-B03: The system saves the chosen role in local storage and restores it on the next visit.
 
-- **Given** The user is acting as Advisor, **when** They choose Operations in the picker, **then** Operations is written to local storage under advisor-workstation.role..
-- **Given** A valid role is stored in local storage, **when** The app is reloaded, **then** The app opens with that role selected..
+- **Given** The user is acting as Advisor, **when** They choose Operations or Tax Operations in the picker, **then** The chosen role is written under advisor-workstation.role in local storage..
+- **Given** A valid role, including Tax Operations, is stored in local storage, **when** The app is reloaded, **then** The app opens with that role selected..
 
-Code: `src/session.tsx` (`ActorProvider`, `setRole`, `initialRole`, `STORAGE_KEY`), `src/components/Shell.tsx` (`Shell`)
+Code: `src/session.tsx` (`ActorProvider`, `setRole`, `initialRole`, `STORAGE_KEY`), `src/components/Shell.tsx` (`Shell`), `src/domain/roles.ts` (`DEMO_USERS`)
 
 Tests: none yet
 
@@ -250,9 +258,9 @@ Tests: `src/App.test.tsx`: "sends a move to another state for approval, then app
 
 ### CAP-ROLES-B05: The system shows the acting user's name and initials in the top bar. Each role maps to one fixed demo user.
 
-- **Given** The role is Advisor, Supervising Principal or Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah or Sam Rivera respectively, with an initials avatar..
+- **Given** The acting role is Advisor, Supervising Principal, Operations or Tax Operations, **when** The top bar renders, **then** The user chip shows Alex Morgan, Priya Shah, Sam Rivera or Taylor Brooks respectively, with an initials avatar..
 
-Code: `src/domain/roles.ts` (`DEMO_USERS`), `src/components/Shell.tsx` (`Shell`), `src/session.tsx` (`ActorProvider`)
+Code: `src/domain/roles.ts` (`DEMO_USERS`), `src/components/Shell.tsx` (`Shell`), `src/session.tsx` (`ActorProvider`), `src/components/Avatar.tsx` (`Avatar`, `initials`)
 
 Tests: none yet
 
@@ -266,10 +274,10 @@ Code: `src/domain/roles.ts` (`requireRole`, `ROLE_LABELS`), `src/domain/errors.t
 
 Tests: `server/api.test.ts`: "rejects an approval from the wrong role with 403"; `server/api.test.ts`: "checks the role before validating the address (403, not 400)"; `src/domain/address.test.ts`: "only lets an Advisor propose a change"; `src/domain/address.test.ts`: "only lets a Supervising Principal approve"; `src/domain/accountOpening.test.ts`: "only lets Operations approve"
 
-### CAP-ROLES-B07: The system checks that the actor sent with a write request has a name and a known role, and rejects the request otherwise.
+### CAP-ROLES-B07: The system checks that the actor sent with a write has a name and a known role, and rejects the request otherwise.
 
-- **Given** A POST body has an actor with an empty name or a role that is not one of the three, **when** The API parses the request, **then** It answers 400 VALIDATION with the message "Check the highlighted fields.".
-- **Given** A POST body has an actor with a trimmed name of 1 to 80 characters and a known role, **when** The API parses the request, **then** The actor is accepted..
+- **Given** A POST body has an actor with an empty name or an unknown role, **when** The API parses the request, **then** It answers 400 VALIDATION with 'Check the highlighted fields.'..
+- **Given** A POST body has an actor with a trimmed name of 1 to 80 characters and a known role, **when** The API parses the request, **then** The actor is accepted for role validation; the requested action may still be refused by its role rules..
 
 Code: `server/api.ts` (`actorSchema`, `actorBodySchema`, `parse`, `createApi`), `src/domain/roles.ts` (`ROLE_LABELS`)
 
@@ -285,19 +293,19 @@ Tests: none yet
 
 ## Business rules
 
-- There are exactly three roles: ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal) and OPERATIONS (Operations).
-- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations).
+- The roles are ADVISOR (Advisor), SUPERVISING_PRINCIPAL (Supervising Principal), OPERATIONS (Operations) and TAX_OPERATIONS (Tax Operations).
+- Each role has one demo user: Alex Morgan (Advisor), Priya Shah (Supervising Principal), Sam Rivera (Operations) and Taylor Brooks (Tax Operations).
 - The default role is Advisor.
 - The role is kept in local storage under advisor-workstation.role. The sidebar-collapsed setting in Shell uses a separate key and is not part of this capability.
-- Pages and the domain ask which role may act (requireRole, canApprove… helpers) and do not compare roles themselves. Those checks live in other capabilities.
+- Pages and the domain ask which role may act using role helpers. Those action checks live in other capabilities.
 - The role check runs before field validation on role-restricted writes.
 
 ## Workflows
 
 ### Switch the acting role
 
-1. The user opens the "Acting as" select in the top bar.
-2. The user chooses Advisor, Supervising Principal or Operations.
+1. The user opens the 'Acting as' select in the top bar.
+2. The user chooses Advisor, Supervising Principal, Operations or Tax Operations.
 3. The session saves the role in local storage and updates the acting user.
 4. The top bar shows the new user's name and avatar.
 5. Pages re-render and show or lock their actions for the new role.
@@ -322,13 +330,15 @@ None identified.
 ## Known issues
 
 - The role is client-asserted: anyone can send any actor in an API request. TODO-VERIFY: whether this is accepted for the demo only.
-- initialRole uses `stored in DEMO_USERS`, which also matches inherited object keys such as "toString". A tampered local-storage value could set an invalid role and break DEMO_USERS lookups.
+- TODO-VERIFY: Whether actorSchema accepts TAX_OPERATIONS in write requests; the supplied diff does not show a change to that schema.
+- initialRole uses stored in DEMO_USERS, which also matches inherited object keys such as 'toString'. A tampered local-storage value could set an invalid role and break DEMO_USERS lookups.
 - Reading and writing local storage in session.tsx and Shell.tsx has no error handling, so a browser that blocks storage could fail.
-- There are no tests aimed directly at the picker, its persistence or the default role. It is only exercised indirectly in src/App.test.tsx.
+- There are no tests aimed directly at the picker, its persistence or the default role. The picker is exercised indirectly in src/App.test.tsx.
 
 ## Sources
 
 - `server/api.ts`
+- `src/components/Avatar.tsx`
 - `src/components/Shell.tsx`
 - `src/domain/errors.ts`
 - `src/domain/roles.ts`
